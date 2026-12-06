@@ -1,4 +1,4 @@
-use crate::voices::drums::{Drum, HiHat, Snare, SnareRimshot};
+use crate::voices::drums::{Crash, Drum, HiHat, Snare, SnareRimshot};
 
 pub mod drums;
 
@@ -11,6 +11,7 @@ pub enum AnyVoice {
     Snare(Snare),
     SnareRimshot(SnareRimshot),
     HiHat(HiHat),
+    Crash(Crash),
 }
 
 impl AnyVoice {
@@ -20,6 +21,7 @@ impl AnyVoice {
             Self::Snare(snare) => snare.next_step(),
             Self::SnareRimshot(snare) => snare.next_step(),
             Self::HiHat(hh) => hh.next_step(),
+            Self::Crash(crash) => crash.next_step(),
         }
     }
 }

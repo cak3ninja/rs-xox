@@ -13,7 +13,7 @@ use crate::{
     rand::Rand,
     voices::{
         AnyVoice,
-        drums::{Drum, HiHat, Snare, SnareRimshot},
+        drums::{Crash, Drum, HiHat, Snare, SnareRimshot},
     },
 };
 
@@ -87,6 +87,12 @@ fn play(bpm: f32, beat: Beat) -> anyhow::Result<()> {
                         voices.push(AnyVoice::HiHat(HiHat::new(is_open, &mut rand, sample_rate)));
                     }
 
+                    if let Some(v) = beat.crash.get(cur_step)
+                        && *v == 1
+                    {
+                        voices.push(AnyVoice::Crash(Crash::new(&mut rand, sample_rate)));
+                    }
+
                     cur_step = (cur_step + 1) % steps_in_bar;
                 }
                 clock += 1;
@@ -123,6 +129,7 @@ struct Beat {
     kick: Vec<u8>,
     snare: Vec<u8>,
     hh: Vec<u8>,
+    crash: Vec<u8>,
 }
 
 fn main() {
@@ -131,7 +138,8 @@ fn main() {
     let beat = Beat {
         kick: vec![1, 0, 0, 0, 0, 1, 0, 0, 1, 2, 2, 2, 3, 3, 4, 4],
         snare: vec![0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0],
-        hh: vec![1, 1, 1, 1, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 2, 0],
+        hh: vec![0, 1, 1, 1, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 2, 0],
+        crash: vec![1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
     };
 
     let _ = play(100.0, beat);

@@ -197,8 +197,33 @@ impl Voice for SnareRimshot {
 
 const HI_HAT_FREQS: [f32; 6] = [205.0, 304.0, 370.0, 523.0, 540.0, 800.0];
 
-pub struct HiHat {
+struct MetalBank {
     squares: [(SquareOsc, f32); 6],
+}
+
+impl MetalBank {
+    fn new(pitch: f32, rand: &mut Rand, sample_rate: f32) -> Self {
+        Self {
+            squares: std::array::from_fn(|i| {
+                (
+                    SquareOsc::new(rand.next_unit(), sample_rate),
+                    HI_HAT_FREQS[i] * pitch,
+                )
+            }),
+        }
+    }
+
+    fn next(&mut self) -> f32 {
+        self.squares
+            .iter_mut()
+            .map(|(s, f)| s.next(*f))
+            .sum::<f32>()
+            / 6.0
+    }
+}
+
+pub struct HiHat {
+    mb: MetalBank,
     noise: WhiteNoiseGen,
     hp: [HighPassFilter; 2],
     amp: ExpDecay,
@@ -210,12 +235,7 @@ impl HiHat {
     pub fn new(is_open: bool, rand: &mut Rand, sample_rate: f32) -> Self {
         let amp_tau_sec = if is_open { 0.15 } else { 0.02 };
         Self {
-            squares: std::array::from_fn(|i| {
-                (
-                    SquareOsc::new(rand.next_unit(), sample_rate),
-                    HI_HAT_FREQS[i],
-                )
-            }),
+            mb: MetalBank::new(1.0, rand, sample_rate),
             noise: WhiteNoiseGen::new(rand.next_u32()),
             hp: [
                 HighPassFilter::new(7000.0, sample_rate),
@@ -237,12 +257,7 @@ impl Voice for HiHat {
         }
 
         let n = self.noise.next() * self.noise_gain;
-        let s = self
-            .squares
-            .iter_mut()
-            .map(|(s, f)| s.next(*f))
-            .sum::<f32>()
-            * self.square_gain;
+        let s = self.mb.next() * self.square_gain;
 
         let mut mix = n + s;
         for hp in self.hp.iter_mut() {
@@ -250,5 +265,54 @@ impl Voice for HiHat {
         }
 
         Some(mix * amp)
+    }
+}
+
+pub struct Crash {
+    mb: MetalBank,
+    amp_fast: ExpDecay,
+    amp_slow: ExpDecay,
+    noise: WhiteNoiseGen,
+    hp: [HighPassFilter; 2],
+    gain_tone: f32,
+    gain_noise: f32,
+    gain_mix: f32,
+}
+
+impl Crash {
+    pub fn new(rand: &mut Rand, sample_rate: f32) -> Self {
+        Self {
+            mb: MetalBank::new(1.3, rand, sample_rate),
+            amp_fast: ExpDecay::new_const(0.6, 0.06, sample_rate),
+            amp_slow: ExpDecay::new_const(0.4, 0.9, sample_rate),
+            hp: [
+                HighPassFilter::new(4000.0, sample_rate),
+                HighPassFilter::new(4000.0, sample_rate),
+            ],
+            noise: WhiteNoiseGen::new(rand.next_u32()),
+            gain_tone: 0.5,
+            gain_noise: 0.5,
+            gain_mix: 0.35,
+        }
+    }
+}
+
+impl Voice for Crash {
+    fn next_step(&mut self) -> Option<f32> {
+        let amp = self.amp_fast.next() + self.amp_slow.next();
+
+        if amp < 1e-3 {
+            return None;
+        }
+
+        let t = self.mb.next() * self.gain_tone;
+        let n = self.noise.next() * self.gain_noise;
+
+        let mut mix = t + n;
+        for hp in self.hp.iter_mut() {
+            mix = hp.process(mix);
+        }
+
+        Some(mix * amp * self.gain_mix)
     }
 }
