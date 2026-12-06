@@ -5,24 +5,84 @@ use crate::{
     voices::Voice,
 };
 
-pub struct Kick {
+struct DrumParams {
+    start_freq: f32,
+    end_freq: f32,
+    tau_pitch: f32,
+    tau_amp: f32,
+}
+
+pub struct Drum {
     osc: SineOsc,
 
     freq: ExpDecay,
     amp: ExpDecay,
 }
 
-impl Kick {
-    pub fn new(sample_rate: f32) -> Self {
+impl Drum {
+    fn new(params: DrumParams, sample_rate: f32) -> Self {
         Self {
             osc: SineOsc::new(0.0, sample_rate),
-            freq: ExpDecay::new_range(150.0, 45.0, 0.03, sample_rate),
-            amp: ExpDecay::new_const(1.0, 0.25, sample_rate),
+            freq: ExpDecay::new_range(
+                params.start_freq,
+                params.end_freq,
+                params.tau_pitch,
+                sample_rate,
+            ),
+            amp: ExpDecay::new_const(1.0, params.tau_amp, sample_rate),
         }
+    }
+
+    pub fn new_kick(sample_rate: f32) -> Self {
+        Self::new(
+            DrumParams {
+                start_freq: 150.0,
+                end_freq: 45.0,
+                tau_pitch: 0.03,
+                tau_amp: 0.25,
+            },
+            sample_rate,
+        )
+    }
+
+    pub fn new_tom_low(sample_rate: f32) -> Self {
+        Self::new(
+            DrumParams {
+                start_freq: 120.0,
+                end_freq: 80.0,
+                tau_pitch: 0.06,
+                tau_amp: 0.3,
+            },
+            sample_rate,
+        )
+    }
+
+    pub fn new_tom_mid(sample_rate: f32) -> Self {
+        Self::new(
+            DrumParams {
+                start_freq: 180.0,
+                end_freq: 120.0,
+                tau_pitch: 0.05,
+                tau_amp: 0.25,
+            },
+            sample_rate,
+        )
+    }
+
+    pub fn new_tom_hi(sample_rate: f32) -> Self {
+        Self::new(
+            DrumParams {
+                start_freq: 260.0,
+                end_freq: 180.0,
+                tau_pitch: 0.04,
+                tau_amp: 0.2,
+            },
+            sample_rate,
+        )
     }
 }
 
-impl Voice for Kick {
+impl Voice for Drum {
     fn next_step(&mut self) -> Option<f32> {
         let amp = self.amp.next();
         let freq = self.freq.next();
@@ -78,6 +138,60 @@ impl Voice for Snare {
         let n = self.hp.process(n);
 
         Some(t * amp_tone * self.tone_gain + n * amp_noise * self.noise_gain)
+    }
+}
+
+pub struct SnareRimshot {
+    osc: [SineOsc; 2],
+    tone_freq: [f32; 2],
+    tone_amp: ExpDecay,
+    noise: WhiteNoiseGen,
+    noise_amp: ExpDecay,
+    hp_mix: HighPassFilter,
+    hp_noise: HighPassFilter,
+    drive: f32,
+    gain: f32,
+}
+
+impl SnareRimshot {
+    pub fn new(rand: &mut Rand, sample_rate: f32) -> Self {
+        Self {
+            osc: [
+                SineOsc::new(0.0, sample_rate),
+                SineOsc::new(0.0, sample_rate),
+            ],
+            tone_freq: [455.0, 1667.0],
+            tone_amp: ExpDecay::new_const(1.0, 0.01, sample_rate),
+            noise: WhiteNoiseGen::new(rand.next_u32()),
+            noise_amp: ExpDecay::new_const(1.0, 0.003, sample_rate),
+            hp_noise: HighPassFilter::new(2000.00, sample_rate),
+            hp_mix: HighPassFilter::new(300.0, sample_rate),
+            drive: 3.0,
+            gain: 0.5,
+        }
+    }
+}
+
+impl Voice for SnareRimshot {
+    fn next_step(&mut self) -> Option<f32> {
+        let amp_tone = self.tone_amp.next();
+        let amp_noise = self.noise_amp.next();
+
+        if amp_tone < 1e-4 && amp_noise < 1e-4 {
+            return None;
+        }
+
+        let t = self
+            .osc
+            .iter_mut()
+            .enumerate()
+            .map(|(i, osc)| osc.next(self.tone_freq[i]))
+            .sum::<f32>()
+            * amp_tone;
+        let n = self.hp_noise.process(self.noise.next() * amp_noise);
+        let out = self.hp_mix.process(t + n);
+
+        Some((out * self.drive).tanh() * self.gain)
     }
 }
 

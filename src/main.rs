@@ -13,7 +13,7 @@ use crate::{
     rand::Rand,
     voices::{
         AnyVoice,
-        drums::{HiHat, Kick, Snare},
+        drums::{Drum, HiHat, Snare, SnareRimshot},
     },
 };
 
@@ -58,15 +58,26 @@ fn play(bpm: f32, beat: Beat) -> anyhow::Result<()> {
             for frame in data.chunks_mut(channels) {
                 if clock % sample_per_step == 0 {
                     if let Some(v) = beat.kick.get(cur_step)
-                        && *v == 1
+                        && *v != 0
                     {
-                        voices.push(AnyVoice::Kick(Kick::new(sample_rate)));
+                        let drum = match *v {
+                            1 => Drum::new_kick(sample_rate),
+                            2 => Drum::new_tom_hi(sample_rate),
+                            3 => Drum::new_tom_mid(sample_rate),
+                            _ => Drum::new_tom_low(sample_rate),
+                        };
+                        voices.push(AnyVoice::Drum(drum));
                     }
 
                     if let Some(v) = beat.snare.get(cur_step)
-                        && *v == 1
+                        && *v != 0
                     {
-                        voices.push(AnyVoice::Snare(Snare::new(&mut rand, sample_rate)));
+                        let voice = if *v == 1 {
+                            AnyVoice::Snare(Snare::new(&mut rand, sample_rate))
+                        } else {
+                            AnyVoice::SnareRimshot(SnareRimshot::new(&mut rand, sample_rate))
+                        };
+                        voices.push(voice);
                     }
 
                     if let Some(v) = beat.hh.get(cur_step)
@@ -118,10 +129,10 @@ fn main() {
     println!("Let's dance! 🪩");
 
     let beat = Beat {
-        kick: vec![1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-        snare: vec![0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1],
-        hh: vec![1, 1, 1, 0, 2, 0, 1, 0, 1, 0, 1, 1, 2, 0, 1, 0],
+        kick: vec![1, 0, 0, 0, 0, 1, 0, 0, 1, 2, 2, 2, 3, 3, 4, 4],
+        snare: vec![0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0],
+        hh: vec![1, 1, 1, 1, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 2, 0],
     };
 
-    let _ = play(140.0, beat);
+    let _ = play(100.0, beat);
 }
