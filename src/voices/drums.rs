@@ -1,3 +1,5 @@
+use std::ops::{Deref, DerefMut};
+
 use crate::{
     filters::{
         envelope::ExpDecay,
@@ -82,6 +84,28 @@ impl Drum {
             },
             sample_rate,
         )
+    }
+}
+
+pub struct Kick(Drum);
+
+impl Kick {
+    pub fn new(sample_rate: f32) -> Self {
+        Self(Drum::new_kick(sample_rate))
+    }
+}
+
+impl Deref for Kick {
+    type Target = Drum;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for Kick {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
     }
 }
 
