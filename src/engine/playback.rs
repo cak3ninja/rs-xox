@@ -4,14 +4,14 @@ use std::sync::{
 };
 
 use crate::{
-    engine::Beat,
+    engine::{Beat, TRACK_CRASH, TRACK_HIHAT, TRACK_KICK, TRACK_SNARE, TRACK_TOM},
     rand::Rand,
     voices::{AnyVoice, drums::*},
 };
 
-pub struct Playback {
+pub struct Playback<const S: usize> {
     voices: Vec<AnyVoice>,
-    beat: Beat,
+    beat: Beat<S>,
 
     rand: Rand,
     clock: u64,
@@ -24,15 +24,15 @@ pub struct Playback {
     active: Arc<AtomicU32>,
 }
 
-impl Playback {
+impl<const S: usize> Playback<S> {
     pub fn new(
-        beat: Beat,
+        beat: Beat<S>,
         sample_rate: u32,
         channels: u16,
         rand: &mut Rand,
         active: Arc<AtomicU32>,
     ) -> Self {
-        let steps_in_bar = beat.kick.len();
+        let steps_in_bar = beat.steps_in_bar();
 
         let sample_per_bar = (60 * 4 / beat.bpm as u32 * sample_rate) as u64;
         let sample_per_step = sample_per_bar / steps_in_bar as u64;
@@ -85,40 +85,16 @@ impl Playback {
     }
 
     fn trigger_voices(&mut self, step: usize) {
-        if let Some(v) = self.beat.kick.get(step)
-            && *v != 0
-        {
-            self.trigger_kick(*v);
-        }
-
-        if let Some(v) = self.beat.snare.get(step)
-            && *v != 0
-        {
-            self.trigger_snare(*v);
-        }
-
-        if let Some(v) = self.beat.hh.get(step)
-            && *v != 0
-        {
-            self.trigger_hihat(*v);
-        }
-
-        if let Some(v) = self.beat.tom.get(step)
-            && *v != 0
-        {
-            self.trigger_tom(*v);
-        }
-
-        if let Some(v) = self.beat.crash.get(step)
-            && *v != 0
-        {
-            self.trigger_crash(*v);
-        }
+        self.trigger_kick(self.beat.patterns[TRACK_KICK][step]);
+        self.trigger_snare(self.beat.patterns[TRACK_SNARE][step]);
+        self.trigger_hihat(self.beat.patterns[TRACK_HIHAT][step]);
+        self.trigger_tom(self.beat.patterns[TRACK_TOM][step]);
+        self.trigger_crash(self.beat.patterns[TRACK_CRASH][step]);
     }
 
     fn trigger_kick(&mut self, state: u8) {
         if state != 1 {
-            panic!("Unknown kick state");
+            return;
         }
 
         self.voices
@@ -126,32 +102,40 @@ impl Playback {
     }
 
     fn trigger_snare(&mut self, state: u8) {
+        if 1 > state || state > 2 {
+            return;
+        }
+
         let voice = match state {
             1 => AnyVoice::Snare(Snare::new(&mut self.rand, self.sample_rate)),
             2 => AnyVoice::SnareRimshot(SnareRimshot::new(&mut self.rand, self.sample_rate)),
-            _ => panic!("Unknown snare state"),
+            _ => unreachable!(),
         };
 
         self.voices.push(voice);
     }
 
     fn trigger_tom(&mut self, state: u8) {
+        if 1 > state || state > 3 {
+            return;
+        }
+
         let voice = match state {
             1 => AnyVoice::Tom(Drum::new_tom_hi(self.sample_rate)),
             2 => AnyVoice::Tom(Drum::new_tom_mid(self.sample_rate)),
             3 => AnyVoice::Tom(Drum::new_tom_low(self.sample_rate)),
-            _ => panic!("Unknown tom state"),
+            _ => unreachable!(),
         };
 
         self.voices.push(voice);
     }
 
     fn trigger_hihat(&mut self, state: u8) {
-        let is_open = match state {
-            1 => false,
-            2 => true,
-            _ => panic!("Unknown hihat state"),
-        };
+        if 1 > state || state > 2 {
+            return;
+        }
+
+        let is_open = state == 2;
 
         self.voices.push(AnyVoice::HiHat(HiHat::new(
             is_open,
@@ -162,7 +146,7 @@ impl Playback {
 
     fn trigger_crash(&mut self, state: u8) {
         if state != 1 {
-            panic!("Unknown crash state");
+            return;
         }
 
         self.voices.push(AnyVoice::Crash(Crash::new(

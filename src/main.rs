@@ -31,13 +31,15 @@ fn init_device() -> anyhow::Result<(Device, StreamConfig)> {
 fn main() -> anyhow::Result<()> {
     println!("Let's dance! 🪩");
 
-    let beat = Beat {
+    let beat: Beat<16> = Beat {
         bpm: 120,
-        kick: vec![1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
-        snare: vec![0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0],
-        hh: vec![0, 1, 1, 1, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 2, 0],
-        tom: vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3],
-        crash: vec![1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+        patterns: [
+            [1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], // kick
+            [0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 1, 1, 0, 0, 2], // snare
+            [0, 1, 1, 1, 2, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 0], // hihat
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0], // tom
+            [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], // crash
+        ],
     };
 
     let (device, config) = init_device().expect("failed to init device");

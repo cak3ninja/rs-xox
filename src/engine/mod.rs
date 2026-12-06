@@ -33,7 +33,7 @@ impl Engine {
         }
     }
 
-    pub fn play(&mut self, beat: Beat) -> anyhow::Result<()> {
+    pub fn play<const S: usize>(&mut self, beat: Beat<S>) -> anyhow::Result<()> {
         let active = Arc::new(AtomicU32::new(0));
         let mut playback = Playback::new(
             beat,
@@ -80,17 +80,20 @@ impl Engine {
     }
 }
 
-pub struct Beat {
+const NUM_TRACKS: usize = 5;
+pub const TRACK_KICK: usize = 0;
+pub const TRACK_SNARE: usize = 1;
+pub const TRACK_HIHAT: usize = 2;
+pub const TRACK_TOM: usize = 3;
+pub const TRACK_CRASH: usize = 4;
+
+pub struct Beat<const S: usize> {
     pub bpm: u16,
-    pub kick: Vec<u8>,
-    pub snare: Vec<u8>,
-    pub hh: Vec<u8>,
-    pub tom: Vec<u8>,
-    pub crash: Vec<u8>,
+    pub patterns: [[u8; S]; NUM_TRACKS],
 }
 
-impl Beat {
+impl<const S: usize> Beat<S> {
     pub fn steps_in_bar(&self) -> usize {
-        self.kick.len()
+        S
     }
 }
