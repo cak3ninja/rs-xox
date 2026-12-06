@@ -19,3 +19,19 @@ impl HighPassFilter {
         input - self.lp
     }
 }
+
+pub struct HpCascade<const N: usize> {
+    stages: [HighPassFilter; N],
+}
+
+impl<const N: usize> HpCascade<N> {
+    pub fn new(f_c: f32, sample_rate: f32) -> Self {
+        Self {
+            stages: std::array::from_fn(|_| HighPassFilter::new(f_c, sample_rate)),
+        }
+    }
+
+    pub fn process(&mut self, input: f32) -> f32 {
+        self.stages.iter_mut().fold(input, |acc, f| f.process(acc))
+    }
+}

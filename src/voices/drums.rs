@@ -1,5 +1,8 @@
 use crate::{
-    filters::{envelope::ExpDecay, hp::HighPassFilter},
+    filters::{
+        envelope::ExpDecay,
+        hp::{HighPassFilter, HpCascade},
+    },
     oscillators::{noise::WhiteNoiseGen, sine::SineOsc, square::SquareOsc},
     rand::Rand,
     voices::Voice,
@@ -225,7 +228,7 @@ impl MetalBank {
 pub struct HiHat {
     mb: MetalBank,
     noise: WhiteNoiseGen,
-    hp: [HighPassFilter; 2],
+    hp: HpCascade<2>,
     amp: ExpDecay,
     square_gain: f32,
     noise_gain: f32,
@@ -237,10 +240,7 @@ impl HiHat {
         Self {
             mb: MetalBank::new(1.0, rand, sample_rate),
             noise: WhiteNoiseGen::new(rand.next_u32()),
-            hp: [
-                HighPassFilter::new(7000.0, sample_rate),
-                HighPassFilter::new(7000.0, sample_rate),
-            ],
+            hp: HpCascade::new(7000.0, sample_rate),
             amp: ExpDecay::new_const(1.0, amp_tau_sec, sample_rate),
             square_gain: 0.3,
             noise_gain: 0.4,
@@ -258,11 +258,7 @@ impl Voice for HiHat {
 
         let n = self.noise.next() * self.noise_gain;
         let s = self.mb.next() * self.square_gain;
-
-        let mut mix = n + s;
-        for hp in self.hp.iter_mut() {
-            mix = hp.process(mix);
-        }
+        let mix = self.hp.process(n + s);
 
         Some(mix * amp)
     }
@@ -273,7 +269,7 @@ pub struct Crash {
     amp_fast: ExpDecay,
     amp_slow: ExpDecay,
     noise: WhiteNoiseGen,
-    hp: [HighPassFilter; 2],
+    hp: HpCascade<2>,
     gain_tone: f32,
     gain_noise: f32,
     gain_mix: f32,
@@ -285,10 +281,7 @@ impl Crash {
             mb: MetalBank::new(1.3, rand, sample_rate),
             amp_fast: ExpDecay::new_const(0.6, 0.06, sample_rate),
             amp_slow: ExpDecay::new_const(0.4, 0.9, sample_rate),
-            hp: [
-                HighPassFilter::new(4000.0, sample_rate),
-                HighPassFilter::new(4000.0, sample_rate),
-            ],
+            hp: HpCascade::new(4000.0, sample_rate),
             noise: WhiteNoiseGen::new(rand.next_u32()),
             gain_tone: 0.5,
             gain_noise: 0.5,
@@ -307,11 +300,7 @@ impl Voice for Crash {
 
         let t = self.mb.next() * self.gain_tone;
         let n = self.noise.next() * self.gain_noise;
-
-        let mut mix = t + n;
-        for hp in self.hp.iter_mut() {
-            mix = hp.process(mix);
-        }
+        let mix = self.hp.process(t + n);
 
         Some(mix * amp * self.gain_mix)
     }
