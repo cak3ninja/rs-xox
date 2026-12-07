@@ -1,4 +1,4 @@
-use crate::oscillators::phase::Phase;
+use crate::{oscillators::phase::Phase, primitives::Signal, rand::Rand};
 
 pub struct SquareOsc {
     phase: Phase,
@@ -17,5 +17,26 @@ impl SquareOsc {
         } else {
             -1.0
         }
+    }
+}
+
+pub struct Square<F> {
+    osc: SquareOsc,
+    freq: F,
+}
+
+impl<F> Square<F> {
+    pub fn new(freq: F, rand: &mut Rand, sr: f32) -> Self {
+        Self {
+            osc: SquareOsc::new(rand.next_unit(), sr),
+            freq,
+        }
+    }
+}
+
+impl<F: Signal> Signal for Square<F> {
+    fn next(&mut self) -> f32 {
+        let f = self.freq.next();
+        self.osc.next(f)
     }
 }

@@ -1,9 +1,24 @@
-use crate::voices::drums::{Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot};
+use crate::{
+    primitives::Signal,
+    voices::drums::{Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot},
+};
 
 pub mod drums;
 
 pub trait Voice: Send {
     fn next_step(&mut self) -> Option<f32>;
+}
+
+pub struct SignalVoice<S>(S);
+
+impl<S: Signal + Send> Voice for SignalVoice<S> {
+    fn next_step(&mut self) -> Option<f32> {
+        if self.0.is_done() {
+            None
+        } else {
+            Some(self.0.next())
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

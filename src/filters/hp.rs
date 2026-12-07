@@ -62,3 +62,28 @@ impl<S: Signal> Signal for Hp<S> {
         self.input.is_done()
     }
 }
+
+pub struct HpStages<S, const N: usize> {
+    input: S,
+    filter: HpCascade<N>,
+}
+
+impl<S, const N: usize> HpStages<S, N> {
+    pub fn new(input: S, fc: f32, sr: f32) -> Self {
+        Self {
+            input,
+            filter: HpCascade::new(fc, sr),
+        }
+    }
+}
+
+impl<S: Signal, const N: usize> Signal for HpStages<S, N> {
+    fn next(&mut self) -> f32 {
+        let x = self.input.next();
+        self.filter.process(x)
+    }
+
+    fn is_done(&self) -> bool {
+        self.input.is_done()
+    }
+}
