@@ -1,5 +1,7 @@
 use std::f32::consts::TAU;
 
+use crate::primitives::Signal;
+
 pub struct HighPassFilter {
     lp: f32,
     a: f32,
@@ -33,5 +35,30 @@ impl<const N: usize> HpCascade<N> {
 
     pub fn process(&mut self, input: f32) -> f32 {
         self.stages.iter_mut().fold(input, |acc, f| f.process(acc))
+    }
+}
+
+pub struct Hp<S> {
+    input: S,
+    filter: HighPassFilter,
+}
+
+impl<S: Signal> Hp<S> {
+    pub fn new(input: S, fc: f32, sr: f32) -> Self {
+        Self {
+            input,
+            filter: HighPassFilter::new(fc, sr),
+        }
+    }
+}
+
+impl<S: Signal> Signal for Hp<S> {
+    fn next(&mut self) -> f32 {
+        let x = self.input.next();
+        self.filter.process(x)
+    }
+
+    fn is_done(&self) -> bool {
+        self.input.is_done()
     }
 }

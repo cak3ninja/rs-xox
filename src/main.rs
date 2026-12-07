@@ -1,6 +1,7 @@
 mod engine;
 mod filters;
 mod oscillators;
+mod primitives;
 mod rand;
 mod voices;
 

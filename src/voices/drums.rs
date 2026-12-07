@@ -3,9 +3,14 @@ use std::ops::{Deref, DerefMut};
 use crate::{
     filters::{
         envelope::ExpDecay,
-        hp::{HighPassFilter, HpCascade},
+        hp::{HighPassFilter, Hp, HpCascade},
     },
-    oscillators::{noise::WhiteNoiseGen, sine::SineOsc, square::SquareOsc},
+    oscillators::{
+        noise::WhiteNoiseGen,
+        sine::{Sine, SineOsc},
+        square::SquareOsc,
+    },
+    primitives::*,
     rand::Rand,
     voices::Voice,
 };
@@ -130,49 +135,30 @@ impl Voice for Drum {
     }
 }
 
-pub struct Snare {
-    osc: SineOsc,
-    freq: ExpDecay,
+type SnareToneSignal = Mul<Mul<Sine<ExpDecay>, ExpDecay>, f32>;
+type SnareRattleSignal = Mul<Mul<Hp<WhiteNoiseGen>, ExpDecay>, f32>;
+type SnareSignal = Add<SnareToneSignal, SnareRattleSignal>;
 
-    noise: WhiteNoiseGen,
-    hp: HighPassFilter,
-
-    tone_env: ExpDecay,
-    noise_env: ExpDecay,
-
-    tone_gain: f32,
-    noise_gain: f32,
-}
+pub struct Snare(SnareSignal);
 
 impl Snare {
-    pub fn new(rand: &mut Rand, sample_rate: f32) -> Self {
-        Self {
-            osc: SineOsc::new(0.0, sample_rate),
-            freq: ExpDecay::new_range(185.0, 150.0, 0.3, sample_rate),
-            tone_env: ExpDecay::new_const(1.0, 0.04, sample_rate),
-            noise_env: ExpDecay::new_const(1.0, 0.08, sample_rate),
-            noise: WhiteNoiseGen::new(rand.next_u32()),
-            hp: HighPassFilter::new(1000.0, sample_rate),
-            tone_gain: 0.7,
-            noise_gain: 0.4,
-        }
+    pub fn new(rand: &mut Rand, sr: f32) -> Self {
+        let tone = sine(env_range(185.0, 150.0, 0.3, sr), sr)
+            .mul(env(1.0, 0.04, sr))
+            .mul(0.7);
+        let rattle = noise(rand).hp(1000.0, sr).mul(env(1.0, 0.08, sr)).mul(0.4);
+
+        Self(tone.add(rattle))
     }
 }
 
 impl Voice for Snare {
     fn next_step(&mut self) -> Option<f32> {
-        let amp_tone = self.tone_env.next();
-        let amp_noise = self.noise_env.next();
-
-        if amp_tone < 1e-4 && amp_noise < 1e-4 {
-            return None;
+        if self.0.is_done() {
+            None
+        } else {
+            Some(self.0.next())
         }
-
-        let t = self.osc.next(self.freq.next());
-        let n = self.noise.next();
-        let n = self.hp.process(n);
-
-        Some(t * amp_tone * self.tone_gain + n * amp_noise * self.noise_gain)
     }
 }
 

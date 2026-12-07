@@ -1,4 +1,4 @@
-use crate::rand::Rand;
+use crate::{primitives::Signal, rand::Rand};
 
 pub struct WhiteNoiseGen {
     rand: Rand,
@@ -13,5 +13,11 @@ impl WhiteNoiseGen {
 
     pub fn next(&mut self) -> f32 {
         self.rand.next_bipolar()
+    }
+}
+
+impl Signal for WhiteNoiseGen {
+    fn next(&mut self) -> f32 {
+        WhiteNoiseGen::next(self)
     }
 }
