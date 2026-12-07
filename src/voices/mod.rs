@@ -1,4 +1,4 @@
-use crate::voices::drums::{Crash, Drum, HiHat, Kick, Snare, SnareRimshot};
+use crate::voices::drums::{Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot};
 
 pub mod drums;
 
@@ -14,16 +14,18 @@ pub enum Kind {
     Tom,
     HiHat,
     Crash,
+    Ride,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [
+    pub const ALL: [Kind; 7] = [
         Kind::Kick,
         Kind::Snare,
         Kind::Rim,
         Kind::Tom,
         Kind::HiHat,
         Kind::Crash,
+        Kind::Ride,
     ];
 
     pub fn bit(self) -> u32 {
@@ -38,6 +40,7 @@ impl Kind {
             Kind::Tom => "tom",
             Kind::HiHat => "hihat",
             Kind::Crash => "crash",
+            Kind::Ride => "ride",
         }
     }
 }
@@ -49,6 +52,7 @@ pub enum AnyVoice {
     SnareRimshot(SnareRimshot),
     HiHat(HiHat),
     Crash(Crash),
+    Ride(Ride),
 }
 
 impl AnyVoice {
@@ -60,6 +64,7 @@ impl AnyVoice {
             Self::SnareRimshot(snare) => snare.next_step(),
             Self::HiHat(hh) => hh.next_step(),
             Self::Crash(crash) => crash.next_step(),
+            Self::Ride(ride) => ride.next_step(),
         }
     }
 
@@ -71,6 +76,7 @@ impl AnyVoice {
             AnyVoice::SnareRimshot(_) => Kind::Rim,
             AnyVoice::HiHat(_) => Kind::HiHat,
             AnyVoice::Crash(_) => Kind::Crash,
+            AnyVoice::Ride(_) => Kind::Ride,
         }
     }
 }

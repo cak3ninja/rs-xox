@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use crate::{
-    engine::{Beat, TRACK_CRASH, TRACK_HIHAT, TRACK_KICK, TRACK_SNARE, TRACK_TOM},
+    engine::{Beat, TRACK_CRASH, TRACK_HIHAT, TRACK_KICK, TRACK_RIDE, TRACK_SNARE, TRACK_TOM},
     rand::Rand,
     voices::{AnyVoice, drums::*},
 };
@@ -90,6 +90,7 @@ impl<const S: usize> Playback<S> {
         self.trigger_hihat(self.beat.patterns[TRACK_HIHAT][step]);
         self.trigger_tom(self.beat.patterns[TRACK_TOM][step]);
         self.trigger_crash(self.beat.patterns[TRACK_CRASH][step]);
+        self.trigger_ride(self.beat.patterns[TRACK_RIDE][step]);
     }
 
     fn trigger_kick(&mut self, state: u8) {
@@ -153,6 +154,15 @@ impl<const S: usize> Playback<S> {
             &mut self.rand,
             self.sample_rate,
         )));
+    }
+
+    fn trigger_ride(&mut self, state: u8) {
+        if state != 1 {
+            return;
+        }
+
+        self.voices
+            .push(AnyVoice::Ride(Ride::new(&mut self.rand, self.sample_rate)));
     }
 
     fn advance_step(&mut self) {

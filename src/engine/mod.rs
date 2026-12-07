@@ -80,12 +80,13 @@ impl Engine {
     }
 }
 
-const NUM_TRACKS: usize = 5;
+const NUM_TRACKS: usize = 6;
 pub const TRACK_KICK: usize = 0;
 pub const TRACK_SNARE: usize = 1;
 pub const TRACK_HIHAT: usize = 2;
 pub const TRACK_TOM: usize = 3;
 pub const TRACK_CRASH: usize = 4;
+pub const TRACK_RIDE: usize = 5;
 
 pub struct Beat<const S: usize> {
     pub bpm: u16,

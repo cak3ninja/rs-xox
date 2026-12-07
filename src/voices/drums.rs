@@ -15,6 +15,7 @@ struct DrumParams {
     end_freq: f32,
     tau_pitch: f32,
     tau_amp: f32,
+    gain: f32,
 }
 
 pub struct Drum {
@@ -22,6 +23,8 @@ pub struct Drum {
 
     freq: ExpDecay,
     amp: ExpDecay,
+
+    gain: f32,
 }
 
 impl Drum {
@@ -35,6 +38,7 @@ impl Drum {
                 sample_rate,
             ),
             amp: ExpDecay::new_const(1.0, params.tau_amp, sample_rate),
+            gain: params.gain,
         }
     }
 
@@ -45,6 +49,7 @@ impl Drum {
                 end_freq: 45.0,
                 tau_pitch: 0.03,
                 tau_amp: 0.25,
+                gain: 1.0,
             },
             sample_rate,
         )
@@ -57,6 +62,7 @@ impl Drum {
                 end_freq: 80.0,
                 tau_pitch: 0.06,
                 tau_amp: 0.3,
+                gain: 0.5,
             },
             sample_rate,
         )
@@ -69,6 +75,7 @@ impl Drum {
                 end_freq: 120.0,
                 tau_pitch: 0.05,
                 tau_amp: 0.25,
+                gain: 0.5,
             },
             sample_rate,
         )
@@ -81,6 +88,7 @@ impl Drum {
                 end_freq: 180.0,
                 tau_pitch: 0.04,
                 tau_amp: 0.2,
+                gain: 0.5,
             },
             sample_rate,
         )
@@ -118,7 +126,7 @@ impl Voice for Drum {
             return None;
         }
 
-        Some(self.osc.next(freq) * amp)
+        Some(self.osc.next(freq) * amp * self.gain)
     }
 }
 
@@ -327,5 +335,91 @@ impl Voice for Crash {
         let mix = self.hp.process(t + n);
 
         Some(mix * amp * self.gain_mix)
+    }
+}
+
+struct RideBellSine {
+    sine: SineOsc,
+    freq: f32,
+    amp: ExpDecay,
+}
+
+impl RideBellSine {
+    fn new(freq: f32, start_amp: f32, tau_sec: f32, sr: f32) -> Self {
+        Self {
+            sine: SineOsc::new(0.0, sr),
+            freq,
+            amp: ExpDecay::new_const(start_amp, tau_sec, sr),
+        }
+    }
+}
+
+pub struct Ride {
+    bell: [RideBellSine; 3],
+    bell_gain: f32,
+
+    wash_osc: MetalBank,
+    wash_noise: WhiteNoiseGen,
+    wash_hp: HpCascade<2>,
+    wash_amp_fast: ExpDecay,
+    wash_amp_slow: ExpDecay,
+    wash_noise_gain: f32,
+    wash_gain: f32,
+
+    mix_gain: f32,
+}
+
+impl Ride {
+    pub fn new(rand: &mut Rand, sr: f32) -> Self {
+        Self {
+            bell: [
+                RideBellSine::new(3000.0, 1.0, 0.25, sr),
+                RideBellSine::new(4300.0, 0.6, 0.18, sr),
+                RideBellSine::new(5800.0, 0.4, 0.12, sr),
+            ],
+            bell_gain: 0.2,
+
+            wash_osc: MetalBank::new(1.2, rand, sr),
+            wash_noise: WhiteNoiseGen::new(rand.next_u32()),
+            wash_hp: HpCascade::new(5000.0, sr),
+            wash_amp_fast: ExpDecay::new_const(0.3, 0.03, sr),
+            wash_amp_slow: ExpDecay::new_const(0.3, 0.5, sr),
+            wash_noise_gain: 0.2,
+            wash_gain: 0.5,
+
+            mix_gain: 0.3,
+        }
+    }
+}
+
+impl Voice for Ride {
+    fn next_step(&mut self) -> Option<f32> {
+        let mut bell_alive = false;
+        let bell_mix = self
+            .bell
+            .iter_mut()
+            .map(|b| {
+                let amp = b.amp.next();
+                if amp < 1e-3 {
+                    0.0
+                } else {
+                    bell_alive = true;
+                    b.sine.next(b.freq) * amp
+                }
+            })
+            .sum::<f32>();
+
+        let wash_amp = self.wash_amp_fast.next() + self.wash_amp_slow.next();
+
+        if !bell_alive && wash_amp < 1e-3 {
+            return None;
+        }
+
+        let bell_mix = (bell_mix * 1.5).tanh();
+        let wash_mix = self
+            .wash_hp
+            .process(self.wash_osc.next() + self.wash_noise.next() * self.wash_noise_gain);
+
+        Some((bell_mix * self.bell_gain + wash_mix * wash_amp * self.wash_gain) * self.mix_gain)
     }
 }
