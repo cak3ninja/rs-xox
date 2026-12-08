@@ -36,6 +36,8 @@ impl Engine {
     }
 
     pub fn build(&mut self, shared: Arc<Shared>) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
+        let failed = shared.clone();
+
         let active = Arc::new(AtomicU32::new(0));
         let mut playback = Playback::new(
             shared,
@@ -48,7 +50,10 @@ impl Engine {
         let stream = self.device.clone().build_output_stream(
             self.config,
             move |data: &mut [f32], _: &cpal::OutputCallbackInfo| playback.process(data),
-            |err| eprintln!("stream error: {err}"),
+            move |err| {
+                eprintln!("stream error: {err}");
+                failed.stream_failed.store(false, Ordering::Release);
+            },
             None,
         )?;
 

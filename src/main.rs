@@ -25,6 +25,7 @@ fn main() -> anyhow::Result<()> {
         ],
         current_step: AtomicI32::new(-1),
         restart: AtomicBool::new(false),
+        stream_failed: AtomicBool::new(false),
     };
 
     let (device, config) = init_device().expect("failed to init device");

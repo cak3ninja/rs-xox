@@ -8,6 +8,7 @@ pub struct Shared {
     pub pattern: [[AtomicU8; STEPS]; VOICES],
     pub current_step: AtomicI32,
     pub restart: AtomicBool,
+    pub stream_failed: AtomicBool,
 }
 
 impl Shared {
@@ -17,6 +18,7 @@ impl Shared {
             pattern: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU8::new(0))),
             current_step: AtomicI32::new(-1),
             restart: AtomicBool::new(false),
+            stream_failed: AtomicBool::new(false),
         }
     }
 }

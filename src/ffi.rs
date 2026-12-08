@@ -12,9 +12,21 @@ use crate::{
 };
 
 pub struct RsxoxEngine {
-    _engine: Engine,
+    engine: Engine,
     stream: cpal::Stream,
     shared: Arc<Shared>,
+}
+
+impl RsxoxEngine {
+    fn rebuild_stream(&mut self) -> anyhow::Result<()> {
+        let (device, config) = init_device()?;
+        self.engine = Engine::new(device, config);
+        let (stream, _) = self.engine.build(self.shared.clone())?;
+        self.stream = stream;
+        self.shared.stream_failed.store(false, Ordering::Release);
+
+        Ok(())
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -31,8 +43,8 @@ pub extern "C" fn rsxox_engine_new() -> *mut RsxoxEngine {
         let (stream, _) = engine.build(shared.clone())?;
 
         Ok(RsxoxEngine {
-            _engine: engine,
-            stream: stream,
+            engine,
+            stream,
             shared,
         })
     });
@@ -53,6 +65,10 @@ pub extern "C" fn rsxox_engine_free(engine: *mut RsxoxEngine) {
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_play(engine: *mut RsxoxEngine) {
     try_with_engine_mut(engine, |e| {
+        if e.shared.stream_failed.load(Ordering::Acquire) {
+            let _ = e.rebuild_stream();
+        }
+
         e.shared.restart.store(true, Ordering::Release);
         let _ = e.stream.play();
     });
@@ -61,6 +77,10 @@ pub extern "C" fn rsxox_play(engine: *mut RsxoxEngine) {
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_stop(engine: *mut RsxoxEngine) {
     try_with_engine_mut(engine, |e| {
+        if e.shared.stream_failed.load(Ordering::Acquire) {
+            let _ = e.rebuild_stream();
+        }
+
         let _ = e.stream.pause();
         e.shared.current_step.store(-1, Ordering::Relaxed);
     });
