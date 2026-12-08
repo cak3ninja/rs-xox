@@ -4,14 +4,16 @@ use std::{
     sync::{Arc, atomic::Ordering},
 };
 
+use cpal::traits::StreamTrait;
+
 use crate::{
     device::init_device,
     engine::{Engine, shared::Shared},
 };
 
 pub struct RsxoxEngine {
-    engine: Engine,
-    stream: Option<cpal::Stream>,
+    _engine: Engine,
+    stream: cpal::Stream,
     shared: Arc<Shared>,
 }
 
@@ -22,13 +24,22 @@ pub extern "C" fn rsxox_api_version() -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_engine_new() -> *mut RsxoxEngine {
-    match init_device() {
-        Ok((device, config)) => Box::into_raw(Box::new(RsxoxEngine {
-            engine: Engine::new(device, config),
-            stream: None,
-            shared: Arc::new(Shared::new()),
-        })),
-        Err(_) => ptr::null_mut(),
+    let created = catch_unwind(|| -> anyhow::Result<RsxoxEngine> {
+        let (device, config) = init_device()?;
+        let shared = Arc::new(Shared::new());
+        let mut engine = Engine::new(device, config);
+        let (stream, _) = engine.build(shared.clone())?;
+
+        Ok(RsxoxEngine {
+            _engine: engine,
+            stream: stream,
+            shared,
+        })
+    });
+
+    match created {
+        Ok(Ok(e)) => Box::into_raw(Box::new(e)),
+        _ => ptr::null_mut(),
     }
 }
 
@@ -42,20 +53,15 @@ pub extern "C" fn rsxox_engine_free(engine: *mut RsxoxEngine) {
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_play(engine: *mut RsxoxEngine) {
     try_with_engine_mut(engine, |e| {
-        if e.stream.is_none() {
-            e.stream = e
-                .engine
-                .start(e.shared.clone())
-                .ok()
-                .map(|(stream, _)| stream);
-        }
+        e.shared.restart.store(true, Ordering::Release);
+        let _ = e.stream.play();
     });
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_stop(engine: *mut RsxoxEngine) {
     try_with_engine_mut(engine, |e| {
-        e.stream = None;
+        let _ = e.stream.pause();
         e.shared.current_step.store(-1, Ordering::Relaxed);
     });
 }

@@ -35,7 +35,7 @@ impl Engine {
         }
     }
 
-    pub fn start(&mut self, shared: Arc<Shared>) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
+    pub fn build(&mut self, shared: Arc<Shared>) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
         let active = Arc::new(AtomicU32::new(0));
         let mut playback = Playback::new(
             shared,
@@ -52,6 +52,11 @@ impl Engine {
             None,
         )?;
 
+        Ok((stream, active))
+    }
+
+    pub fn start(&mut self, shared: Arc<Shared>) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
+        let (stream, active) = self.build(shared)?;
         stream.play()?;
 
         Ok((stream, active))

@@ -47,6 +47,12 @@ impl Playback {
     }
 
     pub fn process(&mut self, data: &mut [f32]) {
+        if self.shared.restart.swap(false, Ordering::Acquire) {
+            self.step = 0;
+            self.samples_to_next_step = 0;
+            self.voices.clear();
+        }
+
         for frame in data.chunks_mut(self.channels) {
             if self.samples_to_next_step == 0 {
                 self.trigger_voices(self.step);

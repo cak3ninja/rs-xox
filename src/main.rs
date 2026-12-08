@@ -1,4 +1,7 @@
-use std::sync::{Arc, atomic::AtomicI32};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicI32},
+};
 
 use rs_synth::{
     device::init_device,
@@ -21,6 +24,7 @@ fn main() -> anyhow::Result<()> {
             [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // hat opened
         ],
         current_step: AtomicI32::new(-1),
+        restart: AtomicBool::new(false),
     };
 
     let (device, config) = init_device().expect("failed to init device");
