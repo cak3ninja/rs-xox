@@ -33,7 +33,10 @@ impl Engine {
         }
     }
 
-    pub fn play<const S: usize>(&mut self, beat: Beat<S>) -> anyhow::Result<()> {
+    pub fn start<const S: usize>(
+        &mut self,
+        beat: Beat<S>,
+    ) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
         let active = Arc::new(AtomicU32::new(0));
         let mut playback = Playback::new(
             beat,
@@ -50,9 +53,14 @@ impl Engine {
             None,
         )?;
 
-        Self::render_visual(active);
-
         stream.play()?;
+
+        Ok((stream, active))
+    }
+
+    pub fn play<const S: usize>(&mut self, beat: Beat<S>) -> anyhow::Result<()> {
+        let (_stream, active) = self.start(beat)?;
+        Self::render_visual(active);
         std::io::stdin().read_line(&mut String::new())?;
 
         Ok(())

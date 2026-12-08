@@ -3,17 +3,13 @@ use std::ops::{Deref, DerefMut};
 use crate::{
     filters::{
         envelope::ExpDecay,
-        hp::{Hp, HpCascade, HpStages},
+        hp::{Hp, HpStages},
         saturation::Sat,
     },
-    oscillators::{
-        noise::WhiteNoiseGen,
-        sine::{Sine, SineOsc},
-        square::{Square, SquareOsc},
-    },
+    oscillators::{noise::WhiteNoiseGen, sine::Sine, square::Square},
     primitives::*,
     rand::Rand,
-    voices::{SignalVoice, Voice},
+    voices::SignalVoice,
 };
 
 struct DrumParams {
