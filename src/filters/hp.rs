@@ -1,24 +1,21 @@
-use std::f32::consts::TAU;
-
-use crate::primitives::Signal;
+use crate::{
+    filters::one_pole::OnePole,
+    primitives::{SampleRate, Signal},
+};
 
 pub struct HighPassFilter {
-    lp: f32,
-    a: f32,
+    core: OnePole,
 }
 
 impl HighPassFilter {
-    pub fn new(f_c: f32, sample_rate: f32) -> Self {
+    pub fn new(fc: f32, sr: SampleRate) -> Self {
         Self {
-            lp: 0.0,
-            a: 1.0 - (-TAU * f_c / sample_rate).exp(),
+            core: OnePole::new(fc, sr),
         }
     }
 
     pub fn process(&mut self, input: f32) -> f32 {
-        self.lp = self.lp + self.a * (input - self.lp);
-
-        input - self.lp
+        input - self.core.step(input)
     }
 }
 

@@ -142,7 +142,8 @@ impl Playback {
             return;
         }
 
-        // TODO: clap
+        self.voices
+            .push(AnyVoice::Clap(Clap::new(&mut self.rand, self.sample_rate)));
     }
 
     fn trigger_rs(&mut self, velocity: u8) {

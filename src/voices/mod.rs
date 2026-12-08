@@ -1,6 +1,6 @@
 use crate::{
     primitives::Signal,
-    voices::drums::{Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot},
+    voices::drums::{Clap, Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot},
 };
 
 pub mod drums;
@@ -30,10 +30,11 @@ pub enum Kind {
     HiHat,
     Crash,
     Ride,
+    Clap,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 8] = [
         Kind::Kick,
         Kind::Snare,
         Kind::Rim,
@@ -41,6 +42,7 @@ impl Kind {
         Kind::HiHat,
         Kind::Crash,
         Kind::Ride,
+        Kind::Clap,
     ];
 
     pub fn bit(self) -> u32 {
@@ -56,6 +58,7 @@ impl Kind {
             Kind::HiHat => "hihat",
             Kind::Crash => "crash",
             Kind::Ride => "ride",
+            Kind::Clap => "clap",
         }
     }
 }
@@ -68,6 +71,7 @@ pub enum AnyVoice {
     HiHat(HiHat),
     Crash(Crash),
     Ride(Ride),
+    Clap(Clap),
 }
 
 impl AnyVoice {
@@ -80,6 +84,7 @@ impl AnyVoice {
             Self::HiHat(hh) => hh.next_step(),
             Self::Crash(crash) => crash.next_step(),
             Self::Ride(ride) => ride.next_step(),
+            Self::Clap(clap) => clap.next_step(),
         }
     }
 
@@ -92,6 +97,7 @@ impl AnyVoice {
             AnyVoice::HiHat(_) => Kind::HiHat,
             AnyVoice::Crash(_) => Kind::Crash,
             AnyVoice::Ride(_) => Kind::Ride,
+            AnyVoice::Clap(_) => Kind::Clap,
         }
     }
 }

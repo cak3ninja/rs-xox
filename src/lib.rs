@@ -7,4 +7,5 @@ mod filters;
 mod oscillators;
 mod primitives;
 mod rand;
+mod time;
 mod voices;

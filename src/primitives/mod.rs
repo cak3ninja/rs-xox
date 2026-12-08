@@ -2,10 +2,12 @@ use crate::{
     filters::{
         envelope::ExpDecay,
         hp::{Hp, HpStages},
+        lp::Lp,
         saturation::Sat,
     },
     oscillators::{noise::WhiteNoiseGen, sine::Sine, square::Square},
     rand::Rand,
+    time::Delayed,
 };
 
 pub type Freq = f32;
@@ -80,12 +82,20 @@ pub trait SignalExt: Signal + Sized {
         Hp::new(self, fc, sr)
     }
 
+    fn lp(self, fc: f32, sr: f32) -> Lp<Self> {
+        Lp::new(self, fc, sr)
+    }
+
     fn hp_stages<const N: usize>(self, fc: f32, sr: f32) -> HpStages<Self, N> {
         HpStages::new(self, fc, sr)
     }
 
     fn sat(self, drive: f32) -> Sat<Self> {
         Sat::new(self, drive)
+    }
+
+    fn delayed(self, delay_sec: f32, sr: f32) -> Delayed<Self> {
+        Delayed::new(self, delay_sec, sr)
     }
 }
 

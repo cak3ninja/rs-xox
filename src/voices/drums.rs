@@ -4,11 +4,13 @@ use crate::{
     filters::{
         envelope::ExpDecay,
         hp::{Hp, HpStages},
+        lp::Lp,
         saturation::Sat,
     },
     oscillators::{noise::WhiteNoiseGen, sine::Sine, square::Square},
     primitives::*,
     rand::Rand,
+    time::Delayed,
     voices::SignalVoice,
 };
 
@@ -210,5 +212,28 @@ impl Ride {
             .mul(0.5);
 
         Self(bell.add(wash).mul(0.3))
+    }
+}
+
+type ClapToneSignal = Lp<Hp<WhiteNoiseGen>>;
+type ClapAmpSignal = Add<Sum<Delayed<ExpDecay>, 3>, Delayed<ExpDecay>>;
+type ClapSignal = WithGain<Mul<ClapToneSignal, ClapAmpSignal>>;
+pub type Clap = SignalVoice<ClapSignal>;
+
+impl Clap {
+    pub fn new(rand: &mut Rand, sr: SampleRate) -> Self {
+        let d1 = 0.008 + 0.005 * rand.next_unit();
+        let d2 = d1 + 0.008 + 0.005 * rand.next_unit();
+        let tail_start = d2 + 0.008;
+
+        let tone: ClapToneSignal = noise(rand).hp(900.0, sr).lp(2500.0, sr);
+        let amp: ClapAmpSignal = Sum([
+            env(0.8, 0.004, sr).delayed(0.0, sr),
+            env(1.0, 0.004, sr).delayed(d1, sr),
+            env(0.9, 0.004, sr).delayed(d2, sr),
+        ])
+        .add(env(0.6, 0.1, sr).delayed(tail_start, sr));
+
+        Self(tone.mul(amp).mul(0.6))
     }
 }
