@@ -131,7 +131,7 @@ impl Playback {
         }
 
         self.voices
-            .push(AnyVoice::Tom(Drum::new_tom_low(self.sample_rate)));
+            .push(AnyVoice::Tom(Drum::new_tom_mid(self.sample_rate)));
     }
 
     fn trigger_ht(&mut self, velocity: u8) {
