@@ -5,11 +5,11 @@ use std::sync::{
 
 use crate::{
     engine::{
-        shared::{STEPS, VOICES},
+        shared::{KNOBS, Knob, STEPS, VOICES},
         *,
     },
     rand::Rand,
-    voices::{AnyVoice, drums::*},
+    voices::{AnyVoice, Knobs, drums::*},
 };
 
 pub struct Playback {
@@ -110,8 +110,10 @@ impl Playback {
             return;
         }
 
-        self.voices
-            .push(AnyVoice::Kick(Kick::new(self.sample_rate)));
+        self.voices.push(AnyVoice::Kick(Kick::new(
+            self.shared.knobs(TRACK_BD),
+            self.sample_rate,
+        )));
     }
 
     fn trigger_sd(&mut self, velocity: u8) {
@@ -120,6 +122,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::Snare(Snare::new(
+            self.shared.knobs(TRACK_SD),
             &mut self.rand,
             self.sample_rate,
         )));
@@ -130,8 +133,10 @@ impl Playback {
             return;
         }
 
-        self.voices
-            .push(AnyVoice::Tom(Drum::new_tom_mid(self.sample_rate)));
+        self.voices.push(AnyVoice::Tom(Drum::new_tom_mid(
+            self.shared.knobs(TRACK_LT),
+            self.sample_rate,
+        )));
     }
 
     fn trigger_ht(&mut self, velocity: u8) {
@@ -139,8 +144,10 @@ impl Playback {
             return;
         }
 
-        self.voices
-            .push(AnyVoice::Tom(Drum::new_tom_hi(self.sample_rate)));
+        self.voices.push(AnyVoice::Tom(Drum::new_tom_hi(
+            self.shared.knobs(TRACK_HT),
+            self.sample_rate,
+        )));
     }
 
     fn trigger_cp(&mut self, velocity: u8) {
@@ -148,8 +155,11 @@ impl Playback {
             return;
         }
 
-        self.voices
-            .push(AnyVoice::Clap(Clap::new(&mut self.rand, self.sample_rate)));
+        self.voices.push(AnyVoice::Clap(Clap::new(
+            self.shared.knobs(TRACK_CP),
+            &mut self.rand,
+            self.sample_rate,
+        )));
     }
 
     fn trigger_rs(&mut self, velocity: u8) {
@@ -158,6 +168,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::SnareRimshot(SnareRimshot::new(
+            self.shared.knobs(TRACK_RS),
             &mut self.rand,
             self.sample_rate,
         )));
@@ -169,6 +180,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::HiHat(HiHat::new(
+            self.shared.knobs(TRACK_CH),
             false,
             &mut self.rand,
             self.sample_rate,
@@ -181,6 +193,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::HiHat(HiHat::new(
+            self.shared.knobs(TRACK_OH),
             true,
             &mut self.rand,
             self.sample_rate,
@@ -213,5 +226,11 @@ impl Playback {
             mask |= v.kind().bit();
         }
         self.active.store(mask, Ordering::Relaxed);
+    }
+}
+
+impl Shared {
+    fn knobs(&self, track: usize) -> Knobs {
+        Knobs::from(&self.knobs[track])
     }
 }

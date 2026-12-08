@@ -31,7 +31,7 @@ impl RsxoxEngine {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    1
+    2
 }
 
 #[unsafe(no_mangle)]
@@ -113,6 +113,22 @@ pub extern "C" fn rsxox_set_step(engine: *mut RsxoxEngine, voice: u8, step: u8, 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_current_step(engine: *const RsxoxEngine) -> i32 {
     try_with_engine(engine, |e| e.shared.current_step.load(Ordering::Relaxed)).unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_param(engine: *mut RsxoxEngine, voice: u8, param: u8, value: f32) {
+    if !value.is_finite() {
+        return;
+    }
+
+    try_with_engine_mut(engine, |e| {
+        e.shared
+            .knobs
+            .get(usize::from(voice))?
+            .get(usize::from(param))?
+            .set(value);
+        Some(())
+    });
 }
 
 fn try_with_engine_mut<R>(

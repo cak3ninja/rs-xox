@@ -1,4 +1,5 @@
 use crate::{
+    engine::shared::Knob,
     primitives::Signal,
     voices::drums::{Clap, Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot},
 };
@@ -99,5 +100,36 @@ impl AnyVoice {
             AnyVoice::Ride(_) => Kind::Ride,
             AnyVoice::Clap(_) => Kind::Clap,
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Knobs {
+    pub level: f32,
+    pub tone: f32,
+    pub shape: f32,
+}
+
+impl Knobs {
+    pub fn new(level: f32, tone: f32, shape: f32) -> Self {
+        Self { level, tone, shape }
+    }
+
+    pub fn scale(v: f32) -> f32 {
+        Self::scale_by(v, 2.0)
+    }
+
+    pub fn scale_by(v: f32, range: f32) -> f32 {
+        range.powf((v - 0.5) * 2.0)
+    }
+
+    pub fn level(v: f32) -> f32 {
+        (v / 0.8).powi(2)
+    }
+}
+
+impl From<&[Knob; 3]> for Knobs {
+    fn from(value: &[Knob; 3]) -> Self {
+        Self::new(value[0].get(), value[1].get(), value[2].get())
     }
 }
