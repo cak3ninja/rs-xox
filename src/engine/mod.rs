@@ -1,4 +1,5 @@
 mod playback;
+pub mod shared;
 
 use std::fmt::Write as _;
 
@@ -14,6 +15,7 @@ use cpal::{Device, StreamConfig, traits::DeviceTrait};
 use rand::random;
 
 use crate::engine::playback::Playback;
+use crate::engine::shared::Shared;
 use crate::voices::Kind;
 
 use crate::rand::Rand;
@@ -33,13 +35,10 @@ impl Engine {
         }
     }
 
-    pub fn start<const S: usize>(
-        &mut self,
-        beat: Beat<S>,
-    ) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
+    pub fn start(&mut self, shared: Arc<Shared>) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
         let active = Arc::new(AtomicU32::new(0));
         let mut playback = Playback::new(
-            beat,
+            shared,
             self.config.sample_rate,
             self.config.channels,
             &mut self.rand,
@@ -58,8 +57,8 @@ impl Engine {
         Ok((stream, active))
     }
 
-    pub fn play<const S: usize>(&mut self, beat: Beat<S>) -> anyhow::Result<()> {
-        let (_stream, active) = self.start(beat)?;
+    pub fn play(&mut self, shared: Arc<Shared>) -> anyhow::Result<()> {
+        let (_stream, active) = self.start(shared)?;
         Self::render_visual(active);
         std::io::stdin().read_line(&mut String::new())?;
 
@@ -88,13 +87,15 @@ impl Engine {
     }
 }
 
-const NUM_TRACKS: usize = 6;
-pub const TRACK_KICK: usize = 0;
-pub const TRACK_SNARE: usize = 1;
-pub const TRACK_HIHAT: usize = 2;
-pub const TRACK_TOM: usize = 3;
-pub const TRACK_CRASH: usize = 4;
-pub const TRACK_RIDE: usize = 5;
+const NUM_TRACKS: usize = 8;
+pub const TRACK_BD: usize = 0;
+pub const TRACK_SD: usize = 1;
+pub const TRACK_LT: usize = 2;
+pub const TRACK_HT: usize = 3;
+pub const TRACK_CP: usize = 4;
+pub const TRACK_RS: usize = 5;
+pub const TRACK_CH: usize = 6;
+pub const TRACK_OH: usize = 7;
 
 pub struct Beat<const S: usize> {
     pub bpm: u16,

@@ -1,26 +1,31 @@
+use std::sync::{Arc, atomic::AtomicI32};
+
 use rs_synth::{
     device::init_device,
-    engine::{Beat, Engine},
+    engine::{Engine, shared::Shared},
 };
 
 fn main() -> anyhow::Result<()> {
     println!("Let's dance! 🪩");
 
-    let beat: Beat<16> = Beat {
-        bpm: 120,
-        patterns: [
-            [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0], // kick
-            [0, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], // snare
-            [0, 2, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // hihat
-            [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 3, 0, 0, 0], // tom
-            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // crash
-            [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0], // ride
+    let shared = Shared {
+        bpm: 120.into(),
+        pattern: [
+            [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0].map(|i| i.into()), // kick
+            [0, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // snare
+            [0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // low tom
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 3, 0, 0, 0].map(|i| i.into()), // hi tom
+            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // clap
+            [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0].map(|i| i.into()), // snare rim
+            [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0].map(|i| i.into()), // hat closed
+            [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0].map(|i| i.into()), // hat opened
         ],
+        current_step: AtomicI32::new(-1),
     };
 
     let (device, config) = init_device().expect("failed to init device");
     let mut engine = Engine::new(device, config);
-    let _ = engine.play(beat);
+    let _ = engine.play(Arc::new(shared));
 
     Ok(())
 }
