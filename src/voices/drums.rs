@@ -22,7 +22,7 @@ struct DrumParams {
     gain: f32,
 }
 
-type DrumSignal = Mul<Mul<Sine<ExpDecay>, ExpDecay>, Gain>;
+type DrumSignal = WithGain<Sat<Mul<Sine<ExpDecay>, ExpDecay>>>;
 pub type Drum = SignalVoice<DrumSignal>;
 
 impl Drum {
@@ -31,7 +31,11 @@ impl Drum {
             env_range(params.start_freq, params.end_freq, params.tau_pitch, sr),
             sr,
         );
-        Self(tone.mul(env(1.0, params.tau_amp, sr)).mul(params.gain))
+        Self(
+            tone.mul(env(1.0, params.tau_amp, sr))
+                .sat(1.5)
+                .mul(params.gain),
+        )
     }
 
     pub fn new_kick(sample_rate: f32) -> Self {

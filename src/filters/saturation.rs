@@ -10,7 +10,7 @@ impl Saturation {
     }
 
     pub fn process(&self, x: f32) -> f32 {
-        (x * self.drive).tanh()
+        (x * self.drive).tanh() / self.drive.tanh()
     }
 }
 
@@ -32,5 +32,9 @@ impl<S: Signal> Signal for Sat<S> {
     fn next(&mut self) -> f32 {
         let x = self.input.next();
         self.sat.process(x)
+    }
+
+    fn is_done(&self) -> bool {
+        self.input.is_done()
     }
 }
