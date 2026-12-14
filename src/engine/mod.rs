@@ -52,7 +52,7 @@ impl Engine {
             move |data: &mut [f32], _: &cpal::OutputCallbackInfo| playback.process(data),
             move |err| {
                 eprintln!("stream error: {err}");
-                failed.stream_failed.store(false, Ordering::Release);
+                failed.stream_failed.store(true, Ordering::Release);
             },
             None,
         )?;

@@ -27,11 +27,26 @@ impl RsxoxEngine {
 
         Ok(())
     }
+
+    fn ensure_playing(&mut self) {
+        if self.shared.stream_failed.load(Ordering::Acquire) {
+            let _ = self.rebuild_stream();
+        }
+
+        if self.stream.play().is_err() && self.rebuild_stream().is_ok() {
+            let _ = self.stream.play();
+        }
+    }
+
+    fn pause(&mut self) {
+        self.shared.flush.store(true, Ordering::Relaxed);
+        let _ = self.stream.pause();
+    }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    2
+    3
 }
 
 #[unsafe(no_mangle)]
@@ -65,23 +80,22 @@ pub extern "C" fn rsxox_engine_free(engine: *mut RsxoxEngine) {
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_play(engine: *mut RsxoxEngine) {
     try_with_engine_mut(engine, |e| {
-        if e.shared.stream_failed.load(Ordering::Acquire) {
-            let _ = e.rebuild_stream();
-        }
-
         e.shared.restart.store(true, Ordering::Release);
-        let _ = e.stream.play();
+        e.shared.running.store(true, Ordering::Release);
+        e.ensure_playing();
     });
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_stop(engine: *mut RsxoxEngine) {
     try_with_engine_mut(engine, |e| {
-        if e.shared.stream_failed.load(Ordering::Acquire) {
-            let _ = e.rebuild_stream();
+        if e.shared.live.load(Ordering::Acquire) {
+            e.ensure_playing();
+        } else {
+            e.pause();
         }
 
-        let _ = e.stream.pause();
+        e.shared.running.store(false, Ordering::Relaxed);
         e.shared.current_step.store(-1, Ordering::Relaxed);
     });
 }
@@ -128,6 +142,33 @@ pub extern "C" fn rsxox_set_param(engine: *mut RsxoxEngine, voice: u8, param: u8
             .get(usize::from(param))?
             .set(value);
         Some(())
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_trigger(engine: *mut RsxoxEngine, voice: u8, velocity: u8) {
+    try_with_engine_mut(engine, |e| {
+        e.shared
+            .pending
+            .get(usize::from(voice))?
+            .store(velocity, Ordering::Relaxed);
+
+        Some(())
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_live(engine: *mut RsxoxEngine, enabled: u8) {
+    let enabled = enabled != 0;
+
+    try_with_engine_mut(engine, |e| {
+        e.shared.live.store(enabled, Ordering::Release);
+
+        if enabled {
+            e.ensure_playing();
+        } else if !e.shared.running.load(Ordering::Relaxed) {
+            e.pause();
+        }
     });
 }
 

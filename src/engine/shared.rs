@@ -1,4 +1,7 @@
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU16, AtomicU32, Ordering};
+use std::{
+    array,
+    sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU16, AtomicU32, Ordering},
+};
 
 pub const VOICES: usize = 8;
 pub const STEPS: usize = 16;
@@ -8,21 +11,24 @@ pub struct Shared {
     pub bpm: AtomicU16,
     pub pattern: [[AtomicU8; STEPS]; VOICES],
     pub current_step: AtomicI32,
-    pub restart: AtomicBool,
+
     pub stream_failed: AtomicBool,
     pub knobs: [[Knob; KNOBS]; VOICES],
+
+    pub pending: [AtomicU8; VOICES],
+
+    pub running: AtomicBool,
+    pub live: AtomicBool,
+
+    pub restart: AtomicBool,
+    pub flush: AtomicBool,
 }
 
 impl Shared {
     pub fn new() -> Self {
-        Self {
-            bpm: AtomicU16::new(120),
-            pattern: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU8::new(0))),
-            current_step: AtomicI32::new(-1),
-            restart: AtomicBool::new(false),
-            stream_failed: AtomicBool::new(false),
-            knobs: std::array::from_fn(|_| std::array::from_fn(|_| Knob::new(0.5))),
-        }
+        Self::new_with_pattern(std::array::from_fn(|_| {
+            std::array::from_fn(|_| AtomicU8::new(0))
+        }))
     }
 
     pub fn new_with_pattern(pattern: [[AtomicU8; STEPS]; VOICES]) -> Self {
@@ -33,6 +39,10 @@ impl Shared {
             restart: AtomicBool::new(false),
             stream_failed: AtomicBool::new(false),
             knobs: std::array::from_fn(|_| std::array::from_fn(|_| Knob::new(0.5))),
+            pending: array::from_fn(|_| AtomicU8::new(0)),
+            running: AtomicBool::new(false),
+            live: AtomicBool::new(false),
+            flush: AtomicBool::new(false),
         }
     }
 }

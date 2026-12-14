@@ -1,11 +1,14 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicU32, Ordering},
+use std::{
+    array,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
 };
 
 use crate::{
     engine::{
-        shared::{KNOBS, Knob, STEPS, VOICES},
+        shared::{STEPS, VOICES},
         *,
     },
     rand::Rand,
@@ -47,23 +50,39 @@ impl Playback {
     }
 
     pub fn process(&mut self, data: &mut [f32]) {
-        if self.shared.restart.swap(false, Ordering::Acquire) {
+        let running = self.shared.running.load(Ordering::Acquire);
+        let restart = self.shared.restart.swap(false, Ordering::Relaxed);
+
+        if !running || restart {
             self.step = 0;
             self.samples_to_next_step = 0;
+        }
+
+        if !running {
+            self.shared.current_step.store(-1, Ordering::Relaxed);
+        }
+
+        if self.shared.flush.swap(false, Ordering::Relaxed) {
             self.voices.clear();
         }
 
+        let pending: [u8; VOICES] =
+            array::from_fn(|track| self.shared.pending[track].swap(0, Ordering::Acquire));
+        self.trigger_tracks(pending);
+
         for frame in data.chunks_mut(self.channels) {
-            if self.samples_to_next_step == 0 {
-                self.trigger_voices(self.step);
-                self.shared
-                    .current_step
-                    .store(self.step as i32, Ordering::Relaxed);
-                self.step = (self.step + 1) % STEPS;
-                let bpm = self.shared.bpm.load(Ordering::Relaxed) as u64;
-                self.samples_to_next_step = self.sample_rate as u64 * 60 / (bpm * 4);
+            if running {
+                if self.samples_to_next_step == 0 {
+                    self.trigger_voices(self.step);
+                    self.shared
+                        .current_step
+                        .store(self.step as i32, Ordering::Relaxed);
+                    self.step = (self.step + 1) % STEPS;
+                    let bpm = self.shared.bpm.load(Ordering::Relaxed) as u64;
+                    self.samples_to_next_step = self.sample_rate as u64 * 60 / (bpm * 4);
+                }
+                self.samples_to_next_step -= 1;
             }
-            self.samples_to_next_step -= 1;
 
             let mix = self.mix();
             for out in frame.iter_mut() {
@@ -95,14 +114,27 @@ impl Playback {
         let v: [u8; VOICES] =
             std::array::from_fn(|track| self.shared.pattern[track][step].load(Ordering::Relaxed));
 
-        self.trigger_bd(v[TRACK_BD]);
-        self.trigger_sd(v[TRACK_SD]);
-        self.trigger_lt(v[TRACK_LT]);
-        self.trigger_ht(v[TRACK_HT]);
-        self.trigger_cp(v[TRACK_CP]);
-        self.trigger_rs(v[TRACK_RS]);
-        self.trigger_ch(v[TRACK_CH]);
-        self.trigger_oh(v[TRACK_OH]);
+        self.trigger_tracks(v);
+    }
+
+    fn trigger_tracks(&mut self, tracks: [u8; VOICES]) {
+        for (track, velocity) in tracks.iter().enumerate() {
+            self.trigger(track, *velocity);
+        }
+    }
+
+    fn trigger(&mut self, track: usize, velocity: u8) {
+        match track {
+            TRACK_BD => self.trigger_bd(velocity),
+            TRACK_SD => self.trigger_sd(velocity),
+            TRACK_LT => self.trigger_lt(velocity),
+            TRACK_HT => self.trigger_ht(velocity),
+            TRACK_CP => self.trigger_cp(velocity),
+            TRACK_RS => self.trigger_rs(velocity),
+            TRACK_CH => self.trigger_ch(velocity),
+            TRACK_OH => self.trigger_oh(velocity),
+            _ => {}
+        }
     }
 
     fn trigger_bd(&mut self, velocity: u8) {
@@ -200,6 +232,7 @@ impl Playback {
         )));
     }
 
+    #[allow(dead_code)]
     fn trigger_cr(&mut self, velocity: u8) {
         if velocity == 0 {
             return;
@@ -211,6 +244,7 @@ impl Playback {
         )));
     }
 
+    #[allow(dead_code)]
     fn trigger_rd(&mut self, velocity: u8) {
         if velocity == 0 {
             return;

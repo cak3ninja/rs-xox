@@ -1,7 +1,4 @@
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, AtomicI32},
-};
+use std::sync::Arc;
 
 use rs_synth::{
     device::init_device,

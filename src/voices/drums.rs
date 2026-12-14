@@ -53,6 +53,7 @@ impl Drum {
         )
     }
 
+    #[allow(dead_code)]
     pub fn new_tom_low(knobs: Knobs, sample_rate: f32) -> Self {
         let tone_knob = Knobs::scale(knobs.tone);
 
@@ -208,6 +209,7 @@ type CrashSignal = WithGain<HpStages<DecayingTwoPhase<Add<CrashTone, CrashRattle
 pub type Crash = SignalVoice<CrashSignal>;
 
 impl Crash {
+    #[allow(dead_code)]
     pub fn new(rand: &mut Rand, sr: SampleRate) -> Self {
         let tone = metal_bank(1.3, rand, sr).mul(0.5);
         let rattle = noise(rand).mul(0.5);
@@ -226,6 +228,7 @@ type RideSignal = WithGain<Add<RideBellSignal, RideWashSignal>>;
 pub type Ride = SignalVoice<RideSignal>;
 
 impl Ride {
+    #[allow(dead_code)]
     pub fn new(rand: &mut Rand, sr: SampleRate) -> Self {
         let bell: RideBellSignal = Sum([
             sine(3000.0, sr).mul(env(1.0, 0.25, sr)),

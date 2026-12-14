@@ -64,6 +64,7 @@ impl Kind {
     }
 }
 
+#[allow(dead_code)]
 pub enum AnyVoice {
     Kick(Kick),
     Tom(Drum),
