@@ -49,7 +49,11 @@ impl Engine {
 
         let stream = self.device.clone().build_output_stream(
             self.config,
-            move |data: &mut [f32], _: &cpal::OutputCallbackInfo| playback.process(data),
+            move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                let ts = info.timestamp();
+                let latency = ts.playback.duration_since(ts.callback).as_secs_f32();
+                playback.process(data, latency)
+            },
             move |err| {
                 eprintln!("stream error: {err}");
                 failed.stream_failed.store(true, Ordering::Release);

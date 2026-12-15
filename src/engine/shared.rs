@@ -19,6 +19,9 @@ pub struct Shared {
 
     pub running: AtomicBool,
     pub live: AtomicBool,
+    pub metronome: AtomicBool,
+    pub recording: AtomicBool,
+    pub recorded: [AtomicU16; VOICES],
 
     pub restart: AtomicBool,
     pub flush: AtomicBool,
@@ -43,6 +46,9 @@ impl Shared {
             running: AtomicBool::new(false),
             live: AtomicBool::new(false),
             flush: AtomicBool::new(false),
+            metronome: AtomicBool::new(false),
+            recording: AtomicBool::new(false),
+            recorded: array::from_fn(|_| AtomicU16::new(0)),
         }
     }
 }

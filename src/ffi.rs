@@ -46,7 +46,7 @@ impl RsxoxEngine {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    3
+    4
 }
 
 #[unsafe(no_mangle)]
@@ -170,6 +170,31 @@ pub extern "C" fn rsxox_set_live(engine: *mut RsxoxEngine, enabled: u8) {
             e.pause();
         }
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_metronome(engine: *mut RsxoxEngine, enabled: u8) {
+    try_with_engine_mut(engine, |e| {
+        e.shared.metronome.store(enabled != 0, Ordering::Release)
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_recording(engine: *mut RsxoxEngine, enabled: u8) {
+    try_with_engine_mut(engine, |e| {
+        e.shared.recording.store(enabled != 0, Ordering::Release)
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_take_recorded(engine: *mut RsxoxEngine, voice: u8) -> u16 {
+    try_with_engine_mut(engine, |e| {
+        e.shared
+            .recorded
+            .get(usize::from(voice))
+            .map_or(0, |v| v.swap(0, Ordering::Acquire))
+    })
+    .unwrap_or(0u16)
 }
 
 fn try_with_engine_mut<R>(

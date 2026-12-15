@@ -25,6 +25,7 @@ pub struct Playback {
     sample_rate: f32,
     samples_to_next_step: u64,
     channels: usize,
+    skip: u16,
 
     active: Arc<AtomicU32>,
 }
@@ -46,16 +47,18 @@ impl Playback {
             samples_to_next_step: 0u64,
             channels: channels as usize,
             active,
+            skip: 0,
         }
     }
 
-    pub fn process(&mut self, data: &mut [f32]) {
+    pub fn process(&mut self, data: &mut [f32], latency: f32) {
         let running = self.shared.running.load(Ordering::Acquire);
         let restart = self.shared.restart.swap(false, Ordering::Relaxed);
 
         if !running || restart {
             self.step = 0;
             self.samples_to_next_step = 0;
+            self.skip = 0;
         }
 
         if !running {
@@ -67,8 +70,31 @@ impl Playback {
         }
 
         let pending: [u8; VOICES] =
-            array::from_fn(|track| self.shared.pending[track].swap(0, Ordering::Acquire));
+            array::from_fn(|track| self.shared.pending[track].swap(0, Ordering::Relaxed));
         self.trigger_tracks(pending);
+
+        let bpm = self.shared.bpm.load(Ordering::Relaxed) as u64;
+
+        let recording = self.shared.recording.load(Ordering::Acquire);
+        if recording && running {
+            let step_len = (self.sample_rate as u64 * 60 / (bpm * 4)) as f32;
+            let left = self.samples_to_next_step as f32 / step_len;
+            let late = latency * self.sample_rate / step_len;
+            let pos = self.step as f32 - left - late;
+            let q = (pos.round() as i32).rem_euclid(STEPS as i32) as usize;
+
+            for (track, &velocity) in pending.iter().enumerate() {
+                if velocity == 0 {
+                    continue;
+                }
+
+                self.shared.recorded[track].fetch_or(1 << q, Ordering::Relaxed);
+
+                if q == self.step {
+                    self.skip |= 1 << track;
+                }
+            }
+        }
 
         for frame in data.chunks_mut(self.channels) {
             if running {
@@ -78,7 +104,7 @@ impl Playback {
                         .current_step
                         .store(self.step as i32, Ordering::Relaxed);
                     self.step = (self.step + 1) % STEPS;
-                    let bpm = self.shared.bpm.load(Ordering::Relaxed) as u64;
+
                     self.samples_to_next_step = self.sample_rate as u64 * 60 / (bpm * 4);
                 }
                 self.samples_to_next_step -= 1;
@@ -111,15 +137,22 @@ impl Playback {
     }
 
     fn trigger_voices(&mut self, step: usize) {
-        let v: [u8; VOICES] =
+        let mut v: [u8; VOICES] =
             std::array::from_fn(|track| self.shared.pattern[track][step].load(Ordering::Relaxed));
+
+        for (track, velocity) in v.iter_mut().enumerate() {
+            if self.skip & (1 << track) != 0 {
+                *velocity = 0;
+            }
+        }
+        self.skip = 0;
 
         self.trigger_tracks(v);
     }
 
     fn trigger_tracks(&mut self, tracks: [u8; VOICES]) {
-        for (track, velocity) in tracks.iter().enumerate() {
-            self.trigger(track, *velocity);
+        for (track, &velocity) in tracks.iter().enumerate() {
+            self.trigger(track, velocity);
         }
     }
 
