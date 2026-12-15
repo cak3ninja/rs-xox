@@ -12,7 +12,7 @@ use crate::{
         *,
     },
     rand::Rand,
-    voices::{AnyVoice, Knobs, drums::*},
+    voices::{AnyVoice, Knobs, drums::*, metronome::*},
 };
 
 pub struct Playback {
@@ -100,6 +100,14 @@ impl Playback {
             if running {
                 if self.samples_to_next_step == 0 {
                     self.trigger_voices(self.step);
+                    if self.shared.metronome.load(Ordering::Relaxed) && self.step % 4 == 0 {
+                        self.voices.push(AnyVoice::Metronome(Metronome::new(
+                            self.step == 0,
+                            &mut self.rand,
+                            self.sample_rate,
+                        )));
+                    }
+
                     self.shared
                         .current_step
                         .store(self.step as i32, Ordering::Relaxed);

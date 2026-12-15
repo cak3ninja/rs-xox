@@ -1,10 +1,14 @@
 use crate::{
     engine::shared::Knob,
     primitives::Signal,
-    voices::drums::{Clap, Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot},
+    voices::{
+        drums::{Clap, Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot},
+        metronome::Metronome,
+    },
 };
 
 pub mod drums;
+pub mod metronome;
 
 pub trait Voice: Send {
     fn next_step(&mut self) -> Option<f32>;
@@ -32,6 +36,7 @@ pub enum Kind {
     Crash,
     Ride,
     Clap,
+    Metronome,
 }
 
 impl Kind {
@@ -60,6 +65,7 @@ impl Kind {
             Kind::Crash => "crash",
             Kind::Ride => "ride",
             Kind::Clap => "clap",
+            Kind::Metronome => "metronome",
         }
     }
 }
@@ -74,6 +80,7 @@ pub enum AnyVoice {
     Crash(Crash),
     Ride(Ride),
     Clap(Clap),
+    Metronome(Metronome),
 }
 
 impl AnyVoice {
@@ -87,6 +94,7 @@ impl AnyVoice {
             Self::Crash(crash) => crash.next_step(),
             Self::Ride(ride) => ride.next_step(),
             Self::Clap(clap) => clap.next_step(),
+            Self::Metronome(metronome) => metronome.next_step(),
         }
     }
 
@@ -100,6 +108,7 @@ impl AnyVoice {
             AnyVoice::Crash(_) => Kind::Crash,
             AnyVoice::Ride(_) => Kind::Ride,
             AnyVoice::Clap(_) => Kind::Clap,
+            AnyVoice::Metronome(_) => Kind::Metronome,
         }
     }
 }
