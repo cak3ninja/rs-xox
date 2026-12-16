@@ -16,6 +16,7 @@ use rand::random;
 
 use crate::engine::playback::Playback;
 use crate::engine::shared::Shared;
+use crate::ffi::{ErrorKind, push_error};
 use crate::voices::Kind;
 
 use crate::rand::Rand;
@@ -55,7 +56,7 @@ impl Engine {
                 playback.process(data, latency)
             },
             move |err| {
-                eprintln!("stream error: {err}");
+                push_error(ErrorKind::Stream, format!("stream error: {err}"));
                 failed.stream_failed.store(true, Ordering::Release);
             },
             None,

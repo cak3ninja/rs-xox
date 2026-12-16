@@ -1,7 +1,8 @@
 use std::{
+    collections::VecDeque,
     panic::{AssertUnwindSafe, catch_unwind},
     ptr,
-    sync::{Arc, atomic::Ordering},
+    sync::{Arc, Mutex, atomic::Ordering},
 };
 
 use cpal::traits::StreamTrait;
@@ -10,6 +11,48 @@ use crate::{
     device::init_device,
     engine::{Engine, shared::Shared},
 };
+
+const MAX_ERRORS: usize = 32;
+static ERRORS: Mutex<VecDeque<(ErrorKind, String)>> = Mutex::new(VecDeque::new());
+
+#[repr(u8)]
+#[derive(Clone, Copy)]
+pub enum ErrorKind {
+    None = 0,
+    Engine = 1,
+    Stream = 2,
+    Panic = 3,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_take_error(buf: *mut u8, cap: usize) -> u8 {
+    let Some((kind, msg)) = ERRORS.lock().unwrap_or_else(|e| e.into_inner()).pop_front() else {
+        return 0;
+    };
+
+    if !buf.is_null() && cap > 0 {
+        let mut n = msg.len().min(cap - 1);
+        while !msg.is_char_boundary(n) {
+            n -= 1
+        }
+        unsafe {
+            ptr::copy_nonoverlapping(msg.as_ptr(), buf, n);
+            *buf.add(n) = 0;
+        }
+    }
+
+    kind as u8
+}
+
+pub fn push_error(kind: ErrorKind, msg: String) {
+    let mut errors = ERRORS.lock().unwrap_or_else(|e| e.into_inner());
+
+    if errors.len() == MAX_ERRORS {
+        errors.pop_front();
+    }
+
+    errors.push_back((kind, msg));
+}
 
 pub struct RsxoxEngine {
     engine: Engine,
@@ -30,11 +73,20 @@ impl RsxoxEngine {
 
     fn ensure_playing(&mut self) {
         if self.shared.stream_failed.load(Ordering::Acquire) {
-            let _ = self.rebuild_stream();
+            if let Err(err) = self.rebuild_stream() {
+                push_error(ErrorKind::Stream, format!("rebuild failed: {err:#}"));
+            }
         }
 
-        if self.stream.play().is_err() && self.rebuild_stream().is_ok() {
-            let _ = self.stream.play();
+        if let Err(err) = self.stream.play() {
+            push_error(ErrorKind::Stream, format!("play failed: {err}"));
+
+            match self.rebuild_stream() {
+                Ok(()) => {
+                    let _ = self.stream.play();
+                }
+                Err(err) => push_error(ErrorKind::Stream, format!("rebuild failed: {err:#}")),
+            }
         }
     }
 
@@ -46,11 +98,13 @@ impl RsxoxEngine {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    4
+    5
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_engine_new() -> *mut RsxoxEngine {
+    install_panic_hook();
+
     let created = catch_unwind(|| -> anyhow::Result<RsxoxEngine> {
         let (device, config) = init_device()?;
         let shared = Arc::new(Shared::new());
@@ -66,7 +120,11 @@ pub extern "C" fn rsxox_engine_new() -> *mut RsxoxEngine {
 
     match created {
         Ok(Ok(e)) => Box::into_raw(Box::new(e)),
-        _ => ptr::null_mut(),
+        Ok(Err(err)) => {
+            push_error(ErrorKind::Engine, format!("{err:#}"));
+            ptr::null_mut()
+        }
+        Err(_) => ptr::null_mut(),
     }
 }
 
@@ -208,4 +266,29 @@ fn try_with_engine_mut<R>(
 fn try_with_engine<R>(engine: *const RsxoxEngine, f: impl FnOnce(&RsxoxEngine) -> R) -> Option<R> {
     let e = unsafe { engine.as_ref() }?;
     catch_unwind(AssertUnwindSafe(|| f(e))).ok()
+}
+
+fn install_panic_hook() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+
+    ONCE.call_once(|| {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let msg = panic_message(info.payload());
+            let at = info
+                .location()
+                .map(|l| format!(" at {}:{}", l.file(), l.line()))
+                .unwrap_or_default();
+            push_error(ErrorKind::Panic, format!("{msg}{at}"));
+            default(info)
+        }));
+    });
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".into())
 }
