@@ -3,7 +3,7 @@
 ANDROID_ABI ?= arm64-v8a
 ANDROID_API ?= 26
 
-all: ios-sim android
+all: ios-sim ios android
 
 ios:
 	cargo build --release --lib --target aarch64-apple-ios
