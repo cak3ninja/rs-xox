@@ -187,6 +187,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::Kick(Kick::new(
+            velocity,
             self.shared.knobs(TRACK_BD),
             self.sample_rate,
         )));
@@ -198,6 +199,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::Snare(Snare::new(
+            velocity,
             self.shared.knobs(TRACK_SD),
             &mut self.rand,
             self.sample_rate,
@@ -210,6 +212,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::Tom(Drum::new_tom_mid(
+            velocity,
             self.shared.knobs(TRACK_LT),
             self.sample_rate,
         )));
@@ -221,6 +224,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::Tom(Drum::new_tom_hi(
+            velocity,
             self.shared.knobs(TRACK_HT),
             self.sample_rate,
         )));
@@ -232,6 +236,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::Clap(Clap::new(
+            velocity,
             self.shared.knobs(TRACK_CP),
             &mut self.rand,
             self.sample_rate,
@@ -244,6 +249,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::SnareRimshot(SnareRimshot::new(
+            velocity,
             self.shared.knobs(TRACK_RS),
             &mut self.rand,
             self.sample_rate,
@@ -256,6 +262,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::HiHat(HiHat::new(
+            velocity,
             self.shared.knobs(TRACK_CH),
             false,
             &mut self.rand,
@@ -269,6 +276,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::HiHat(HiHat::new(
+            velocity,
             self.shared.knobs(TRACK_OH),
             true,
             &mut self.rand,
@@ -283,6 +291,7 @@ impl Playback {
         }
 
         self.voices.push(AnyVoice::Crash(Crash::new(
+            velocity,
             &mut self.rand,
             self.sample_rate,
         )));
@@ -294,8 +303,11 @@ impl Playback {
             return;
         }
 
-        self.voices
-            .push(AnyVoice::Ride(Ride::new(&mut self.rand, self.sample_rate)));
+        self.voices.push(AnyVoice::Ride(Ride::new(
+            velocity,
+            &mut self.rand,
+            self.sample_rate,
+        )));
     }
 
     fn report_voices(&self) {

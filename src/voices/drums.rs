@@ -26,7 +26,7 @@ type DrumSignal = WithGain<Sat<Mul<Sine<ExpDecay>, ExpDecay>>>;
 pub type Drum = SignalVoice<DrumSignal>;
 
 impl Drum {
-    fn new(params: DrumParams, sr: f32) -> Self {
+    fn new(velocity: u8, params: DrumParams, sr: f32) -> Self {
         let tone = sine(
             env_range(params.start_freq, params.end_freq, params.tau_pitch, sr),
             sr,
@@ -34,14 +34,15 @@ impl Drum {
         Self(
             tone.mul(env(1.0, params.tau_amp, sr))
                 .sat(1.5)
-                .mul(params.gain),
+                .mul(params.gain * velocity.to_gain()),
         )
     }
 
-    pub fn new_kick(knobs: Knobs, sample_rate: f32) -> Self {
+    pub fn new_kick(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
         let tone_knob = Knobs::scale(knobs.tone);
 
         Self::new(
+            velocity,
             DrumParams {
                 start_freq: 150.0 * tone_knob,
                 end_freq: 45.0 * tone_knob,
@@ -54,10 +55,11 @@ impl Drum {
     }
 
     #[allow(dead_code)]
-    pub fn new_tom_low(knobs: Knobs, sample_rate: f32) -> Self {
+    pub fn new_tom_low(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
         let tone_knob = Knobs::scale(knobs.tone);
 
         Self::new(
+            velocity,
             DrumParams {
                 start_freq: 120.0 * tone_knob,
                 end_freq: 80.0 * tone_knob,
@@ -69,10 +71,11 @@ impl Drum {
         )
     }
 
-    pub fn new_tom_mid(knobs: Knobs, sample_rate: f32) -> Self {
+    pub fn new_tom_mid(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
         let tone_knob = Knobs::scale(knobs.tone);
 
         Self::new(
+            velocity,
             DrumParams {
                 start_freq: 180.0 * tone_knob,
                 end_freq: 120.0 * tone_knob,
@@ -84,10 +87,11 @@ impl Drum {
         )
     }
 
-    pub fn new_tom_hi(knobs: Knobs, sample_rate: f32) -> Self {
+    pub fn new_tom_hi(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
         let tone_knob = Knobs::scale(knobs.tone);
 
         Self::new(
+            velocity,
             DrumParams {
                 start_freq: 260.0 * tone_knob,
                 end_freq: 180.0 * tone_knob,
@@ -103,8 +107,8 @@ impl Drum {
 pub struct Kick(Drum);
 
 impl Kick {
-    pub fn new(knobs: Knobs, sample_rate: f32) -> Self {
-        Self(Drum::new_kick(knobs, sample_rate))
+    pub fn new(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
+        Self(Drum::new_kick(velocity, knobs, sample_rate))
     }
 }
 
@@ -128,7 +132,7 @@ type SnareSignal = WithGain<Add<SnareToneSignal, SnareRattleSignal>>;
 pub type Snare = SignalVoice<SnareSignal>;
 
 impl Snare {
-    pub fn new(knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
+    pub fn new(velocity: u8, knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
         let tone_knob = Knobs::scale(knobs.tone);
 
         let tone = sine(env_range(185.0 * tone_knob, 150.0 * tone_knob, 0.3, sr), sr)
@@ -139,7 +143,10 @@ impl Snare {
             .mul(env(1.0, 0.08, sr))
             .mul(0.4 * Knobs::scale(knobs.shape));
 
-        Self(tone.add(rattle).mul(Knobs::level(knobs.level)))
+        Self(
+            tone.add(rattle)
+                .mul(Knobs::level(knobs.level) * velocity.to_gain()),
+        )
     }
 }
 
@@ -149,7 +156,7 @@ type SnareRimshotSignal = Mul<Sat<Hp<Add<SnareRimshotToneSignal, SnareRimshotRat
 pub type SnareRimshot = SignalVoice<SnareRimshotSignal>;
 
 impl SnareRimshot {
-    pub fn new(knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
+    pub fn new(velocity: u8, knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
         let tone_knob = Knobs::scale(knobs.tone);
 
         let tone: SnareRimshotToneSignal = sine(455.0 * tone_knob, sr)
@@ -161,7 +168,7 @@ impl SnareRimshot {
             tone.add(rattle)
                 .hp(300.0, sr)
                 .sat(3.0 * Knobs::scale(knobs.shape))
-                .mul(0.5 * Knobs::level(knobs.level)),
+                .mul(0.5 * Knobs::level(knobs.level) * velocity.to_gain()),
         )
     }
 }
@@ -185,7 +192,7 @@ type HiHatSignal =
 pub type HiHat = SignalVoice<HiHatSignal>;
 
 impl HiHat {
-    pub fn new(knobs: Knobs, is_open: bool, rand: &mut Rand, sr: f32) -> Self {
+    pub fn new(velocity: u8, knobs: Knobs, is_open: bool, rand: &mut Rand, sr: f32) -> Self {
         let loudness = Knobs::scale_by(knobs.tone, 1.6);
         let pitch = Knobs::scale_by(knobs.tone, 1.5);
         let cutoff = 7000.0 * Knobs::scale_by(knobs.tone, 1.3);
@@ -198,7 +205,7 @@ impl HiHat {
             mb.add(noise)
                 .hp_stages(cutoff, sr)
                 .mul(env(1.0, amp_tau_sec * Knobs::scale(knobs.shape), sr))
-                .mul(Knobs::level(knobs.level) * loudness),
+                .mul(Knobs::level(knobs.level) * loudness * velocity.to_gain()),
         )
     }
 }
@@ -210,14 +217,18 @@ pub type Crash = SignalVoice<CrashSignal>;
 
 impl Crash {
     #[allow(dead_code)]
-    pub fn new(rand: &mut Rand, sr: SampleRate) -> Self {
+    pub fn new(velocity: u8, rand: &mut Rand, sr: SampleRate) -> Self {
         let tone = metal_bank(1.3, rand, sr).mul(0.5);
         let rattle = noise(rand).mul(0.5);
         let mix = tone.add(rattle);
 
         let amp = env(0.6, 0.06, sr).add(env(0.4, 0.9, sr));
 
-        Self(mix.mul(amp).hp_stages(4000.0, sr).mul(0.5))
+        Self(
+            mix.mul(amp)
+                .hp_stages(4000.0, sr)
+                .mul(0.5 * velocity.to_gain()),
+        )
     }
 }
 
@@ -229,7 +240,7 @@ pub type Ride = SignalVoice<RideSignal>;
 
 impl Ride {
     #[allow(dead_code)]
-    pub fn new(rand: &mut Rand, sr: SampleRate) -> Self {
+    pub fn new(velocity: u8, rand: &mut Rand, sr: SampleRate) -> Self {
         let bell: RideBellSignal = Sum([
             sine(3000.0, sr).mul(env(1.0, 0.25, sr)),
             sine(4300.0, sr).mul(env(0.6, 0.18, sr)),
@@ -244,7 +255,7 @@ impl Ride {
             .mul(wash_amp)
             .mul(0.5);
 
-        Self(bell.add(wash).mul(0.3))
+        Self(bell.add(wash).mul(0.3 * velocity.to_gain()))
     }
 }
 
@@ -254,7 +265,7 @@ type ClapSignal = WithGain<Mul<ClapToneSignal, ClapAmpSignal>>;
 pub type Clap = SignalVoice<ClapSignal>;
 
 impl Clap {
-    pub fn new(knobs: Knobs, rand: &mut Rand, sr: SampleRate) -> Self {
+    pub fn new(velocity: u8, knobs: Knobs, rand: &mut Rand, sr: SampleRate) -> Self {
         let d1 = 0.008 + 0.005 * rand.next_unit();
         let d2 = d1 + 0.008 + 0.005 * rand.next_unit();
         let tail_start = d2 + 0.008;
@@ -269,6 +280,19 @@ impl Clap {
         ])
         .add(env(0.6, 0.1 * Knobs::scale(knobs.shape), sr).delayed(tail_start, sr));
 
-        Self(tone.mul(amp).mul(0.6 * Knobs::level(knobs.level)))
+        Self(
+            tone.mul(amp)
+                .mul(0.6 * Knobs::level(knobs.level) * velocity.to_gain()),
+        )
+    }
+}
+
+trait ToGain {
+    fn to_gain(self) -> f32;
+}
+
+impl ToGain for u8 {
+    fn to_gain(self) -> f32 {
+        f32::from(self.min(127)) / 127.0
     }
 }
