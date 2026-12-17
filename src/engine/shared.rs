@@ -25,6 +25,9 @@ pub struct Shared {
 
     pub restart: AtomicBool,
     pub flush: AtomicBool,
+
+    pub solo: AtomicU16,
+    pub mute: AtomicU16,
 }
 
 impl Shared {
@@ -49,6 +52,8 @@ impl Shared {
             metronome: AtomicBool::new(false),
             recording: AtomicBool::new(false),
             recorded: array::from_fn(|_| AtomicU16::new(0)),
+            solo: AtomicU16::new(0),
+            mute: AtomicU16::new(0),
         }
     }
 }

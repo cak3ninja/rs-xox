@@ -145,14 +145,17 @@ impl Playback {
     }
 
     fn trigger_voices(&mut self, step: usize) {
-        let mut v: [u8; VOICES] =
-            std::array::from_fn(|track| self.shared.pattern[track][step].load(Ordering::Relaxed));
+        let mute = self.shared.mute.load(Ordering::Relaxed);
+        let solo = self.shared.solo.load(Ordering::Relaxed);
+        let silent = self.skip | mute | if solo != 0 { !solo } else { 0 };
 
-        for (track, velocity) in v.iter_mut().enumerate() {
-            if self.skip & (1 << track) != 0 {
-                *velocity = 0;
+        let v: [u8; VOICES] = std::array::from_fn(|track| {
+            if silent & (1 << track) != 0 {
+                0
+            } else {
+                self.shared.pattern[track][step].load(Ordering::Relaxed)
             }
-        }
+        });
         self.skip = 0;
 
         self.trigger_tracks(v);

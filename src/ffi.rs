@@ -9,7 +9,10 @@ use cpal::traits::StreamTrait;
 
 use crate::{
     device::init_device,
-    engine::{Engine, shared::Shared},
+    engine::{
+        Engine,
+        shared::{Shared, VOICES},
+    },
 };
 
 const MAX_ERRORS: usize = 32;
@@ -98,7 +101,7 @@ impl RsxoxEngine {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    5
+    6
 }
 
 #[unsafe(no_mangle)]
@@ -253,6 +256,40 @@ pub extern "C" fn rsxox_take_recorded(engine: *mut RsxoxEngine, voice: u8) -> u1
             .map_or(0, |v| v.swap(0, Ordering::Acquire))
     })
     .unwrap_or(0u16)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_solo(engine: *mut RsxoxEngine, voice: u8, enabled: u8) {
+    if usize::from(voice) >= VOICES {
+        return;
+    }
+
+    let enabled = enabled != 0;
+
+    try_with_engine_mut(engine, |e| {
+        if enabled {
+            e.shared.solo.fetch_or(1 << voice, Ordering::Relaxed);
+        } else {
+            e.shared.solo.fetch_and(!(1 << voice), Ordering::Relaxed);
+        }
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_mute(engine: *mut RsxoxEngine, voice: u8, enabled: u8) {
+    if usize::from(voice) >= VOICES {
+        return;
+    }
+
+    let enabled = enabled != 0;
+
+    try_with_engine_mut(engine, |e| {
+        if enabled {
+            e.shared.mute.fetch_or(1 << voice, Ordering::Relaxed);
+        } else {
+            e.shared.mute.fetch_and(!(1 << voice), Ordering::Relaxed);
+        }
+    });
 }
 
 fn try_with_engine_mut<R>(
