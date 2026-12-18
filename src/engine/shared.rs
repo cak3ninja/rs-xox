@@ -1,7 +1,12 @@
 use std::{
     array,
-    sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU16, AtomicU32, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU8, AtomicU16, AtomicU32, AtomicU64, Ordering},
+    },
 };
+
+use crate::engine::chain::{Exchange, NO_ROW};
 
 pub const VOICES: usize = 8;
 pub const STEPS: usize = 16;
@@ -9,8 +14,6 @@ pub const KNOBS: usize = 3;
 
 pub struct Shared {
     pub bpm: AtomicU16,
-    pub pattern: [[AtomicU8; STEPS]; VOICES],
-    pub current_step: AtomicI32,
 
     pub stream_failed: AtomicBool,
     pub knobs: [[Knob; KNOBS]; VOICES],
@@ -21,28 +24,27 @@ pub struct Shared {
     pub live: AtomicBool,
     pub metronome: AtomicBool,
     pub recording: AtomicBool,
-    pub recorded: [AtomicU16; VOICES],
 
     pub restart: AtomicBool,
+    /// The row the next restart starts from; NO_ROW: the first row.
+    pub start_row: AtomicU32,
     pub flush: AtomicBool,
 
     pub solo: AtomicU16,
     pub mute: AtomicU16,
+
+    /// New chains for the audio thread, old ones back (see engine::chain).
+    pub exchange: Mutex<Exchange>,
+    /// Packed playhead, 0 while stopped (see chain::pack_position).
+    pub position: AtomicU64,
 }
 
 impl Shared {
     pub fn new() -> Self {
-        Self::new_with_pattern(std::array::from_fn(|_| {
-            std::array::from_fn(|_| AtomicU8::new(0))
-        }))
-    }
-
-    pub fn new_with_pattern(pattern: [[AtomicU8; STEPS]; VOICES]) -> Self {
         Self {
             bpm: AtomicU16::new(120),
-            pattern,
-            current_step: AtomicI32::new(-1),
             restart: AtomicBool::new(false),
+            start_row: AtomicU32::new(NO_ROW),
             stream_failed: AtomicBool::new(false),
             knobs: std::array::from_fn(|_| std::array::from_fn(|_| Knob::new(0.5))),
             pending: array::from_fn(|_| AtomicU8::new(0)),
@@ -51,9 +53,10 @@ impl Shared {
             flush: AtomicBool::new(false),
             metronome: AtomicBool::new(false),
             recording: AtomicBool::new(false),
-            recorded: array::from_fn(|_| AtomicU16::new(0)),
             solo: AtomicU16::new(0),
             mute: AtomicU16::new(0),
+            exchange: Mutex::new(Exchange::default()),
+            position: AtomicU64::new(0),
         }
     }
 }

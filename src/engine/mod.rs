@@ -1,3 +1,4 @@
+pub mod chain;
 mod playback;
 pub mod shared;
 

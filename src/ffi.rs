@@ -1,7 +1,7 @@
 use std::{
     collections::VecDeque,
     panic::{AssertUnwindSafe, catch_unwind},
-    ptr,
+    ptr, slice,
     sync::{Arc, Mutex, atomic::Ordering},
 };
 
@@ -11,7 +11,8 @@ use crate::{
     device::init_device,
     engine::{
         Engine,
-        shared::{Shared, VOICES},
+        chain::{self, Library, MAX_REPEATS, NO_ROW, unpack_position},
+        shared::{STEPS, Shared, VOICES},
     },
 };
 
@@ -61,6 +62,8 @@ pub struct RsxoxEngine {
     engine: Engine,
     stream: cpal::Stream,
     shared: Arc<Shared>,
+    /// Patterns and rows as the app sent them; the UI thread's side of the chain.
+    library: Library,
 }
 
 impl RsxoxEngine {
@@ -70,6 +73,8 @@ impl RsxoxEngine {
         let (stream, _) = self.engine.build(self.shared.clone())?;
         self.stream = stream;
         self.shared.stream_failed.store(false, Ordering::Release);
+        // The new stream starts with an empty chain: send it the current one.
+        self.publish();
 
         Ok(())
     }
@@ -93,6 +98,18 @@ impl RsxoxEngine {
         }
     }
 
+    /// Builds the chain from the library and hands it to the audio thread.
+    fn publish(&self) {
+        chain::publish(&self.shared.exchange, self.library.build());
+    }
+
+    fn start_from(&mut self, row_id: u32) {
+        self.shared.start_row.store(row_id, Ordering::Relaxed);
+        self.shared.restart.store(true, Ordering::Release);
+        self.shared.running.store(true, Ordering::Release);
+        self.ensure_playing();
+    }
+
     fn pause(&mut self) {
         self.shared.flush.store(true, Ordering::Relaxed);
         let _ = self.stream.pause();
@@ -101,7 +118,7 @@ impl RsxoxEngine {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    6
+    7
 }
 
 #[unsafe(no_mangle)]
@@ -118,6 +135,7 @@ pub extern "C" fn rsxox_engine_new() -> *mut RsxoxEngine {
             engine,
             stream,
             shared,
+            library: Library::default(),
         })
     });
 
@@ -140,11 +158,7 @@ pub extern "C" fn rsxox_engine_free(engine: *mut RsxoxEngine) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_play(engine: *mut RsxoxEngine) {
-    try_with_engine_mut(engine, |e| {
-        e.shared.restart.store(true, Ordering::Release);
-        e.shared.running.store(true, Ordering::Release);
-        e.ensure_playing();
-    });
+    try_with_engine_mut(engine, |e| e.start_from(NO_ROW));
 }
 
 #[unsafe(no_mangle)]
@@ -157,7 +171,7 @@ pub extern "C" fn rsxox_stop(engine: *mut RsxoxEngine) {
         }
 
         e.shared.running.store(false, Ordering::Relaxed);
-        e.shared.current_step.store(-1, Ordering::Relaxed);
+        e.shared.position.store(0, Ordering::Relaxed);
     });
 }
 
@@ -168,26 +182,6 @@ pub extern "C" fn rsxox_set_bpm(engine: *mut RsxoxEngine, bpm: u16) {
     }
 
     try_with_engine_mut(engine, |e| e.shared.bpm.store(bpm, Ordering::Relaxed));
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn rsxox_set_step(engine: *mut RsxoxEngine, voice: u8, step: u8, velocity: u8) {
-    try_with_engine_mut(engine, |e| {
-        let cell = e
-            .shared
-            .pattern
-            .get(usize::from(voice))?
-            .get(usize::from(step))?;
-
-        cell.store(velocity, Ordering::Relaxed);
-
-        Some(())
-    });
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn rsxox_current_step(engine: *const RsxoxEngine) -> i32 {
-    try_with_engine(engine, |e| e.shared.current_step.load(Ordering::Relaxed)).unwrap_or(-1)
 }
 
 #[unsafe(no_mangle)]
@@ -248,17 +242,6 @@ pub extern "C" fn rsxox_set_recording(engine: *mut RsxoxEngine, enabled: u8) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn rsxox_take_recorded(engine: *mut RsxoxEngine, voice: u8) -> u16 {
-    try_with_engine_mut(engine, |e| {
-        e.shared
-            .recorded
-            .get(usize::from(voice))
-            .map_or(0, |v| v.swap(0, Ordering::Acquire))
-    })
-    .unwrap_or(0u16)
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn rsxox_set_solo(engine: *mut RsxoxEngine, voice: u8, enabled: u8) {
     if usize::from(voice) >= VOICES {
         return;
@@ -290,6 +273,114 @@ pub extern "C" fn rsxox_set_mute(engine: *mut RsxoxEngine, voice: u8, enabled: u
             e.shared.mute.fetch_and(!(1 << voice), Ordering::Relaxed);
         }
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_pattern(
+    engine: *mut RsxoxEngine,
+    pattern_id: u32,
+    velocities: *const u8,
+) {
+    if velocities.is_null() {
+        return;
+    }
+    let velocities: [u8; VOICES * STEPS] =
+        unsafe { slice::from_raw_parts(velocities, VOICES * STEPS) }
+            .try_into()
+            .unwrap();
+
+    try_with_engine_mut(engine, |e| {
+        if e.library.set_pattern(pattern_id, &velocities) {
+            e.publish();
+        }
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_pattern_step(
+    engine: *mut RsxoxEngine,
+    pattern_id: u32,
+    voice: u8,
+    step: u8,
+    velocity: u8,
+) {
+    try_with_engine_mut(engine, |e| {
+        e.library
+            .set_step(pattern_id, usize::from(voice), usize::from(step), velocity)
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_remove_pattern(engine: *mut RsxoxEngine, pattern_id: u32) {
+    // No new chain: the app removes a pattern only once no row uses it.
+    try_with_engine_mut(engine, |e| e.library.remove_pattern(pattern_id));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_chain(
+    engine: *mut RsxoxEngine,
+    row_ids: *const u32,
+    pattern_ids: *const u32,
+    repeats: *const u8,
+    len: usize,
+) {
+    if len == 0 || row_ids.is_null() || pattern_ids.is_null() || repeats.is_null() {
+        return;
+    }
+    let (row_ids, pattern_ids, repeats) = unsafe {
+        (
+            slice::from_raw_parts(row_ids, len),
+            slice::from_raw_parts(pattern_ids, len),
+            slice::from_raw_parts(repeats, len),
+        )
+    };
+    let rows = (0..len)
+        .map(|i| (row_ids[i], pattern_ids[i], repeats[i].clamp(1, MAX_REPEATS)))
+        .collect();
+
+    try_with_engine_mut(engine, |e| {
+        e.library.set_rows(rows);
+        e.publish();
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_play_from(engine: *mut RsxoxEngine, row_id: u32) {
+    try_with_engine_mut(engine, |e| e.start_from(row_id));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_position(
+    engine: *const RsxoxEngine,
+    step: *mut u8,
+    row_id: *mut u32,
+    repeat: *mut u8,
+) -> u8 {
+    let packed =
+        try_with_engine(engine, |e| e.shared.position.load(Ordering::Relaxed)).unwrap_or(0);
+    let Some((s, r, n)) = unpack_position(packed) else {
+        return 0;
+    };
+    unsafe {
+        if let Some(p) = step.as_mut() {
+            *p = s;
+        }
+        if let Some(p) = row_id.as_mut() {
+            *p = r;
+        }
+        if let Some(p) = repeat.as_mut() {
+            *p = n;
+        }
+    }
+    1
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_take_recorded(engine: *mut RsxoxEngine, pattern_id: u32, voice: u8) -> u16 {
+    try_with_engine_mut(engine, |e| {
+        e.library.take_recorded(pattern_id, usize::from(voice))
+    })
+    .unwrap_or(0)
 }
 
 fn try_with_engine_mut<R>(

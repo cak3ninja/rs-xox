@@ -1,24 +1,35 @@
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use rs_synth::{
     device::init_device,
-    engine::{Engine, shared::Shared},
+    engine::{
+        Engine,
+        chain::{self, Library},
+        shared::{STEPS, Shared, VOICES},
+    },
 };
 
 fn main() -> anyhow::Result<()> {
     println!("Let's dance! 🪩");
 
-    let pattern = [
-        [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0].map(|i| i.into()), // kick
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // snare
-        [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // low tom
-        [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0].map(|i| i.into()), // hi tom
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // clap
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // snare rim
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // hat closed
-        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(|i| i.into()), // hat opened
+    let tracks: [[u8; STEPS]; VOICES] = [
+        [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], // kick
+        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // snare
+        [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], // low tom
+        [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], // hi tom
+        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // clap
+        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // snare rim
+        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // hat closed
+        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // hat opened
     ];
-    let shared = Shared::new_with_pattern(pattern);
+    let velocities: [u8; VOICES * STEPS] = std::array::from_fn(|i| tracks[i / STEPS][i % STEPS]);
+
+    let shared = Shared::new();
+    let mut library = Library::default();
+    library.set_pattern(1, &velocities);
+    library.set_rows(vec![(1, 1, 1)]);
+    chain::publish(&shared.exchange, library.build());
+    shared.running.store(true, Ordering::Release);
 
     let (device, config) = init_device().expect("failed to init device");
     let mut engine = Engine::new(device, config);

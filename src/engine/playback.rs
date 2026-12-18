@@ -8,6 +8,7 @@ use std::{
 
 use crate::{
     engine::{
+        chain::{NO_ROW, Playhead, Step, pack_position},
         shared::{STEPS, VOICES},
         *,
     },
@@ -18,9 +19,9 @@ use crate::{
 pub struct Playback {
     voices: Vec<AnyVoice>,
     shared: Arc<Shared>,
+    playhead: Playhead,
 
     rand: Rand,
-    step: usize,
 
     sample_rate: f32,
     samples_to_next_step: u64,
@@ -41,8 +42,8 @@ impl Playback {
         Self {
             voices: Vec::with_capacity(160),
             shared,
+            playhead: Playhead::new(),
             rand: Rand::new(rand.next_u32()),
-            step: 0,
             sample_rate: sample_rate as f32,
             samples_to_next_step: 0u64,
             channels: channels as usize,
@@ -52,17 +53,26 @@ impl Playback {
     }
 
     pub fn process(&mut self, data: &mut [f32], latency: f32) {
-        let running = self.shared.running.load(Ordering::Acquire);
-        let restart = self.shared.restart.swap(false, Ordering::Relaxed);
+        let mut running = self.shared.running.load(Ordering::Acquire);
 
-        if !running || restart {
-            self.step = 0;
+        // A new chain, if the UI thread sent one; never waits for the lock.
+        let received = self.playhead.receive(&self.shared.exchange, running);
+
+        // Play / play_from. The row it names may be in a chain not picked up yet: if the lock
+        // was busy, hold the start (and the steps) until the next buffer.
+        if received && self.shared.restart.swap(false, Ordering::Relaxed) {
+            let row = self.shared.start_row.swap(NO_ROW, Ordering::Relaxed);
+            self.playhead.start(row);
             self.samples_to_next_step = 0;
             self.skip = 0;
+        } else if !received && self.shared.restart.load(Ordering::Relaxed) {
+            running = false;
         }
 
         if !running {
-            self.shared.current_step.store(-1, Ordering::Relaxed);
+            self.samples_to_next_step = 0;
+            self.skip = 0;
+            self.shared.position.store(0, Ordering::Relaxed);
         }
 
         if self.shared.flush.swap(false, Ordering::Relaxed) {
@@ -77,41 +87,31 @@ impl Playback {
 
         let recording = self.shared.recording.load(Ordering::Acquire);
         if recording && running {
-            let step_len = (self.sample_rate as u64 * 60 / (bpm * 4)) as f32;
-            let left = self.samples_to_next_step as f32 / step_len;
-            let late = latency * self.sample_rate / step_len;
-            let pos = self.step as f32 - left - late;
-            let q = (pos.round() as i32).rem_euclid(STEPS as i32) as usize;
-
-            for (track, &velocity) in pending.iter().enumerate() {
-                if velocity == 0 {
-                    continue;
-                }
-
-                self.shared.recorded[track].fetch_or(1 << q, Ordering::Relaxed);
-
-                if q == self.step {
-                    self.skip |= 1 << track;
-                }
-            }
+            self.record(pending, bpm, latency);
         }
 
         for frame in data.chunks_mut(self.channels) {
             if running {
                 if self.samples_to_next_step == 0 {
-                    self.trigger_voices(self.step);
-                    if self.shared.metronome.load(Ordering::Relaxed) && self.step % 4 == 0 {
+                    // On the bar line this moves to the next repeat or row.
+                    let step = self.playhead.next_step();
+                    self.trigger_voices(step);
+                    if self.shared.metronome.load(Ordering::Relaxed) && step % 4 == 0 {
                         self.voices.push(AnyVoice::Metronome(Metronome::new(
-                            self.step == 0,
+                            step == 0,
                             &mut self.rand,
                             self.sample_rate,
                         )));
                     }
 
-                    self.shared
-                        .current_step
-                        .store(self.step as i32, Ordering::Relaxed);
-                    self.step = (self.step + 1) % STEPS;
+                    self.shared.position.store(
+                        pack_position((
+                            step as Step,
+                            self.playhead.row_id(),
+                            self.playhead.repeat(),
+                        )),
+                        Ordering::Relaxed,
+                    );
 
                     self.samples_to_next_step = self.sample_rate as u64 * 60 / (bpm * 4);
                 }
@@ -125,6 +125,39 @@ impl Playback {
         }
 
         self.report_voices();
+    }
+
+    /// Puts live hits on the nearest step of the pattern heard then. A hit rounded onto step 0
+    /// of the next bar goes into the next bar's pattern; anything else into this bar's (a hit
+    /// from before the bar line, possible only with a latency over half a step, wraps onto
+    /// its last steps).
+    fn record(&mut self, pending: [u8; VOICES], bpm: u64, latency: f32) {
+        let step_len = (self.sample_rate as u64 * 60 / (bpm * 4)) as f32;
+        let left = self.samples_to_next_step as f32 / step_len;
+        let late = latency * self.sample_rate / step_len;
+        let played = self.playhead.played() as i32;
+        let pos = (played as f32 - left - late).round() as i32;
+        let q = pos.rem_euclid(STEPS as i32) as usize;
+
+        for (track, &velocity) in pending.iter().enumerate() {
+            if velocity == 0 {
+                continue;
+            }
+
+            let pattern = if pos >= STEPS as i32 {
+                self.playhead.next_bar()
+            } else {
+                self.playhead.current_bar()
+            };
+            if let Some(pattern) = pattern {
+                pattern.record(track, q);
+            }
+
+            // The step about to be triggered: the hit was just played live, don't play it twice.
+            if pos == played {
+                self.skip |= 1 << track;
+            }
+        }
     }
 
     fn mix(&mut self) -> f32 {
@@ -153,7 +186,9 @@ impl Playback {
             if silent & (1 << track) != 0 {
                 0
             } else {
-                self.shared.pattern[track][step].load(Ordering::Relaxed)
+                self.playhead
+                    .current_bar()
+                    .map_or(0, |pattern| pattern.velocity(track, step))
             }
         });
         self.skip = 0;
