@@ -59,6 +59,14 @@ impl Pattern {
             .get(voice)
             .map_or(0, |r| r.swap(0, Ordering::Acquire))
     }
+
+    pub fn velocities(&self) -> [u8; VOICES * STEPS] {
+        std::array::from_fn(|i| self.steps[i].load(Ordering::Relaxed))
+    }
+
+    pub fn snapshot(&self) -> Self {
+        Self::new(&self.velocities())
+    }
 }
 
 /// A row as the audio thread sees it: its pattern is looked up once, when the chain is built.
@@ -135,6 +143,14 @@ impl Library {
     }
 
     pub fn build(&self) -> Chain {
+        self.chain(Arc::clone)
+    }
+
+    pub fn snapshot(&self) -> Chain {
+        self.chain(|p| Arc::new(p.snapshot()))
+    }
+
+    fn chain(&self, f: impl Fn(&Arc<Pattern>) -> Arc<Pattern>) -> Chain {
         Chain {
             rows: self
                 .rows
@@ -142,7 +158,7 @@ impl Library {
                 .map(|&(id, pattern, repeats)| Row {
                     id,
                     repeats: repeats.clamp(1, MAX_REPEATS),
-                    steps: self.patterns.get(&pattern).cloned(),
+                    steps: self.patterns.get(&pattern).map(&f),
                 })
                 .collect(),
         }
@@ -217,14 +233,37 @@ impl Default for Playhead {
 
 impl Playhead {
     pub fn new() -> Self {
+        Self::with_chain(Arc::new(Chain::default()))
+    }
+
+    pub fn with_chain(chain: Arc<Chain>) -> Self {
         Self {
-            chain: Arc::new(Chain::default()),
+            chain,
             row: 0,
             repeat: 0,
             played: 0,
             orphan: None,
             retired: None,
         }
+    }
+
+    pub fn at_chain_end(&self) -> bool {
+        if self.played != STEPS {
+            return false;
+        }
+
+        if self.row + 1 < self.chain.rows.len() {
+            return false;
+        }
+
+        if self.orphan.is_some() {
+            return false;
+        }
+
+        self.chain
+            .rows
+            .get(self.row)
+            .is_none_or(|row| self.repeat + 1 >= row.repeats)
     }
 
     /// Audio thread, once per buffer. Never waits: if the UI thread holds the lock, the new

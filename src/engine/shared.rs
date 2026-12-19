@@ -59,6 +59,19 @@ impl Shared {
             position: AtomicU64::new(0),
         }
     }
+
+    pub fn snapshot(&self) -> Self {
+        Self {
+            bpm: AtomicU16::new(self.bpm.load(Ordering::Relaxed)),
+            knobs: self
+                .knobs
+                .each_ref()
+                .map(|t| t.each_ref().map(|k| Knob::new(k.get()))),
+            solo: AtomicU16::new(self.solo.load(Ordering::Relaxed)),
+            mute: AtomicU16::new(self.mute.load(Ordering::Relaxed)),
+            ..Self::new()
+        }
+    }
 }
 
 pub struct Knob(AtomicU32);

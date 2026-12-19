@@ -1,3 +1,5 @@
+pub mod render;
+
 use std::{
     collections::VecDeque,
     panic::{AssertUnwindSafe, catch_unwind},
@@ -118,7 +120,7 @@ impl RsxoxEngine {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    7
+    8
 }
 
 #[unsafe(no_mangle)]
@@ -158,12 +160,12 @@ pub extern "C" fn rsxox_engine_free(engine: *mut RsxoxEngine) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_play(engine: *mut RsxoxEngine) {
-    try_with_engine_mut(engine, |e| e.start_from(NO_ROW));
+    try_with_mut(engine, |e| e.start_from(NO_ROW));
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_stop(engine: *mut RsxoxEngine) {
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         if e.shared.live.load(Ordering::Acquire) {
             e.ensure_playing();
         } else {
@@ -181,7 +183,7 @@ pub extern "C" fn rsxox_set_bpm(engine: *mut RsxoxEngine, bpm: u16) {
         return;
     }
 
-    try_with_engine_mut(engine, |e| e.shared.bpm.store(bpm, Ordering::Relaxed));
+    try_with_mut(engine, |e| e.shared.bpm.store(bpm, Ordering::Relaxed));
 }
 
 #[unsafe(no_mangle)]
@@ -190,7 +192,7 @@ pub extern "C" fn rsxox_set_param(engine: *mut RsxoxEngine, voice: u8, param: u8
         return;
     }
 
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         e.shared
             .knobs
             .get(usize::from(voice))?
@@ -202,7 +204,7 @@ pub extern "C" fn rsxox_set_param(engine: *mut RsxoxEngine, voice: u8, param: u8
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_trigger(engine: *mut RsxoxEngine, voice: u8, velocity: u8) {
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         e.shared
             .pending
             .get(usize::from(voice))?
@@ -216,7 +218,7 @@ pub extern "C" fn rsxox_trigger(engine: *mut RsxoxEngine, voice: u8, velocity: u
 pub extern "C" fn rsxox_set_live(engine: *mut RsxoxEngine, enabled: u8) {
     let enabled = enabled != 0;
 
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         e.shared.live.store(enabled, Ordering::Release);
 
         if enabled {
@@ -229,14 +231,14 @@ pub extern "C" fn rsxox_set_live(engine: *mut RsxoxEngine, enabled: u8) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_set_metronome(engine: *mut RsxoxEngine, enabled: u8) {
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         e.shared.metronome.store(enabled != 0, Ordering::Release)
     });
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_set_recording(engine: *mut RsxoxEngine, enabled: u8) {
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         e.shared.recording.store(enabled != 0, Ordering::Release)
     });
 }
@@ -249,7 +251,7 @@ pub extern "C" fn rsxox_set_solo(engine: *mut RsxoxEngine, voice: u8, enabled: u
 
     let enabled = enabled != 0;
 
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         if enabled {
             e.shared.solo.fetch_or(1 << voice, Ordering::Relaxed);
         } else {
@@ -266,7 +268,7 @@ pub extern "C" fn rsxox_set_mute(engine: *mut RsxoxEngine, voice: u8, enabled: u
 
     let enabled = enabled != 0;
 
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         if enabled {
             e.shared.mute.fetch_or(1 << voice, Ordering::Relaxed);
         } else {
@@ -289,7 +291,7 @@ pub extern "C" fn rsxox_set_pattern(
             .try_into()
             .unwrap();
 
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         if e.library.set_pattern(pattern_id, &velocities) {
             e.publish();
         }
@@ -304,7 +306,7 @@ pub extern "C" fn rsxox_set_pattern_step(
     step: u8,
     velocity: u8,
 ) {
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         e.library
             .set_step(pattern_id, usize::from(voice), usize::from(step), velocity)
     });
@@ -313,7 +315,7 @@ pub extern "C" fn rsxox_set_pattern_step(
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_remove_pattern(engine: *mut RsxoxEngine, pattern_id: u32) {
     // No new chain: the app removes a pattern only once no row uses it.
-    try_with_engine_mut(engine, |e| e.library.remove_pattern(pattern_id));
+    try_with_mut(engine, |e| e.library.remove_pattern(pattern_id));
 }
 
 #[unsafe(no_mangle)]
@@ -338,7 +340,7 @@ pub extern "C" fn rsxox_set_chain(
         .map(|i| (row_ids[i], pattern_ids[i], repeats[i].clamp(1, MAX_REPEATS)))
         .collect();
 
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         e.library.set_rows(rows);
         e.publish();
     });
@@ -346,7 +348,7 @@ pub extern "C" fn rsxox_set_chain(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_play_from(engine: *mut RsxoxEngine, row_id: u32) {
-    try_with_engine_mut(engine, |e| e.start_from(row_id));
+    try_with_mut(engine, |e| e.start_from(row_id));
 }
 
 #[unsafe(no_mangle)]
@@ -356,8 +358,7 @@ pub extern "C" fn rsxox_position(
     row_id: *mut u32,
     repeat: *mut u8,
 ) -> u8 {
-    let packed =
-        try_with_engine(engine, |e| e.shared.position.load(Ordering::Relaxed)).unwrap_or(0);
+    let packed = try_with(engine, |e| e.shared.position.load(Ordering::Relaxed)).unwrap_or(0);
     let Some((s, r, n)) = unpack_position(packed) else {
         return 0;
     };
@@ -377,22 +378,19 @@ pub extern "C" fn rsxox_position(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_take_recorded(engine: *mut RsxoxEngine, pattern_id: u32, voice: u8) -> u16 {
-    try_with_engine_mut(engine, |e| {
+    try_with_mut(engine, |e| {
         e.library.take_recorded(pattern_id, usize::from(voice))
     })
     .unwrap_or(0)
 }
 
-fn try_with_engine_mut<R>(
-    engine: *mut RsxoxEngine,
-    f: impl FnOnce(&mut RsxoxEngine) -> R,
-) -> Option<R> {
-    let e = unsafe { engine.as_mut() }?;
+fn try_with<T, R>(x: *const T, f: impl FnOnce(&T) -> R) -> Option<R> {
+    let e = unsafe { x.as_ref() }?;
     catch_unwind(AssertUnwindSafe(|| f(e))).ok()
 }
 
-fn try_with_engine<R>(engine: *const RsxoxEngine, f: impl FnOnce(&RsxoxEngine) -> R) -> Option<R> {
-    let e = unsafe { engine.as_ref() }?;
+fn try_with_mut<T, R>(x: *mut T, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+    let e = unsafe { x.as_mut() }?;
     catch_unwind(AssertUnwindSafe(|| f(e))).ok()
 }
 

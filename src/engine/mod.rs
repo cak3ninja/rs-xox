@@ -1,5 +1,6 @@
 pub mod chain;
 mod playback;
+pub mod render;
 pub mod shared;
 
 use std::fmt::Write as _;

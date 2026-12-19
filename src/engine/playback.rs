@@ -8,7 +8,7 @@ use std::{
 
 use crate::{
     engine::{
-        chain::{NO_ROW, Playhead, Step, pack_position},
+        chain::{Chain, NO_ROW, Playhead, Step, pack_position},
         shared::{STEPS, VOICES},
         *,
     },
@@ -45,11 +45,28 @@ impl Playback {
             playhead: Playhead::new(),
             rand: Rand::new(rand.next_u32()),
             sample_rate: sample_rate as f32,
-            samples_to_next_step: 0u64,
+            samples_to_next_step: 0,
             channels: channels as usize,
             active,
             skip: 0,
         }
+    }
+
+    pub fn for_render(shared: Arc<Shared>, chain: Arc<Chain>, sample_rate: u32) -> Self {
+        Self {
+            playhead: Playhead::with_chain(chain),
+            ..Self::new(
+                shared,
+                sample_rate,
+                1,
+                &mut Rand::new(rand::random::<u32>()),
+                Arc::new(AtomicU32::new(0)),
+            )
+        }
+    }
+
+    pub fn has_voices(&self) -> bool {
+        !self.voices.is_empty()
     }
 
     pub fn process(&mut self, data: &mut [f32], latency: f32) {
@@ -91,40 +108,45 @@ impl Playback {
         }
 
         for frame in data.chunks_mut(self.channels) {
-            if running {
-                if self.samples_to_next_step == 0 {
-                    // On the bar line this moves to the next repeat or row.
-                    let step = self.playhead.next_step();
-                    self.trigger_voices(step);
-                    if self.shared.metronome.load(Ordering::Relaxed) && step % 4 == 0 {
-                        self.voices.push(AnyVoice::Metronome(Metronome::new(
-                            step == 0,
-                            &mut self.rand,
-                            self.sample_rate,
-                        )));
-                    }
-
-                    self.shared.position.store(
-                        pack_position((
-                            step as Step,
-                            self.playhead.row_id(),
-                            self.playhead.repeat(),
-                        )),
-                        Ordering::Relaxed,
-                    );
-
-                    self.samples_to_next_step = self.sample_rate as u64 * 60 / (bpm * 4);
-                }
-                self.samples_to_next_step -= 1;
-            }
-
-            let mix = self.mix();
+            let mix = self.frame(running, bpm);
             for out in frame.iter_mut() {
                 *out = mix;
             }
         }
 
         self.report_voices();
+    }
+
+    pub fn frame(&mut self, running: bool, bpm: u64) -> f32 {
+        if running {
+            if self.samples_to_next_step == 0 {
+                // On the bar line this moves to the next repeat or row.
+                let step = self.playhead.next_step();
+                self.trigger_voices(step);
+                if self.shared.metronome.load(Ordering::Relaxed) && step % 4 == 0 {
+                    self.voices.push(AnyVoice::Metronome(Metronome::new(
+                        step == 0,
+                        &mut self.rand,
+                        self.sample_rate,
+                    )));
+                }
+
+                self.shared.position.store(
+                    pack_position((step as Step, self.playhead.row_id(), self.playhead.repeat())),
+                    Ordering::Relaxed,
+                );
+
+                self.samples_to_next_step = self.sample_rate as u64 * 60 / (bpm * 4);
+            }
+
+            self.samples_to_next_step -= 1;
+        }
+
+        self.mix()
+    }
+
+    pub fn at_chain_end(&self) -> bool {
+        self.samples_to_next_step == 0 && self.playhead.at_chain_end()
     }
 
     /// Puts live hits on the nearest step of the pattern heard then. A hit rounded onto step 0
