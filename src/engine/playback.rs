@@ -12,6 +12,7 @@ use crate::{
         shared::{STEPS, VOICES},
         *,
     },
+    filters::limiter::Limiter,
     rand::Rand,
     voices::{AnyVoice, Knobs, drums::*, metronome::*},
 };
@@ -27,6 +28,9 @@ pub struct Playback {
     samples_to_next_step: u64,
     channels: usize,
     skip: u16,
+
+    limiter: Limiter,
+    mix_gain: f32,
 
     active: Arc<AtomicU32>,
 }
@@ -49,6 +53,8 @@ impl Playback {
             channels: channels as usize,
             active,
             skip: 0,
+            limiter: Limiter::new(sample_rate as f32),
+            mix_gain: 0.7,
         }
     }
 
@@ -196,7 +202,7 @@ impl Playback {
             }
         });
 
-        mix
+        self.limiter.process(mix * self.mix_gain)
     }
 
     fn trigger_voices(&mut self, step: usize) {
