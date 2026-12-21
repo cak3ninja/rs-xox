@@ -67,6 +67,7 @@ pub struct RsxoxEngine {
     shared: Arc<Shared>,
     /// Patterns and rows as the app sent them; the UI thread's side of the chain.
     library: Library,
+    is_playing: bool,
 }
 
 impl RsxoxEngine {
@@ -75,6 +76,7 @@ impl RsxoxEngine {
         self.engine = Engine::new(device, config);
         let (stream, _) = self.engine.build(self.shared.clone())?;
         self.stream = stream;
+        self.is_playing = false;
         self.shared.stream_failed.store(false, Ordering::Release);
         // The new stream starts with an empty chain: send it the current one.
         self.publish();
@@ -89,14 +91,19 @@ impl RsxoxEngine {
             }
         }
 
-        if let Err(err) = self.stream.play() {
-            push_error(ErrorKind::Stream, format!("play failed: {err}"));
+        if self.is_playing {
+            return;
+        }
 
-            match self.rebuild_stream() {
-                Ok(()) => {
-                    let _ = self.stream.play();
+        match self.stream.play() {
+            Ok(()) => self.is_playing = true,
+            Err(err) => {
+                push_error(ErrorKind::Stream, format!("play failed: {err}"));
+
+                match self.rebuild_stream() {
+                    Ok(()) => self.is_playing = self.stream.play().is_ok(),
+                    Err(err) => push_error(ErrorKind::Stream, format!("rebuild failed: {err:#}")),
                 }
-                Err(err) => push_error(ErrorKind::Stream, format!("rebuild failed: {err:#}")),
             }
         }
     }
@@ -116,6 +123,7 @@ impl RsxoxEngine {
     fn pause(&mut self) {
         self.shared.flush.store(true, Ordering::Relaxed);
         let _ = self.stream.pause();
+        self.is_playing = false;
     }
 }
 
@@ -139,6 +147,7 @@ pub extern "C" fn rsxox_engine_new() -> *mut RsxoxEngine {
             stream,
             shared,
             library: Library::default(),
+            is_playing: false,
         })
     });
 
