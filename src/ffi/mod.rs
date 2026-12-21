@@ -28,6 +28,7 @@ pub enum ErrorKind {
     Engine = 1,
     Stream = 2,
     Panic = 3,
+    LowLatencyDenied = 4,
 }
 
 #[unsafe(no_mangle)]

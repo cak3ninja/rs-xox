@@ -57,9 +57,15 @@ impl Engine {
                 let latency = ts.playback.duration_since(ts.callback).as_secs_f32();
                 playback.process(data, latency)
             },
-            move |err| {
-                push_error(ErrorKind::Stream, format!("stream error: {err}"));
-                failed.stream_failed.store(true, Ordering::Release);
+            move |err| match err.kind() {
+                cpal::ErrorKind::RealtimeDenied => {
+                    push_error(ErrorKind::LowLatencyDenied, err.to_string())
+                }
+                cpal::ErrorKind::Xrun => {}
+                _ => {
+                    push_error(ErrorKind::Stream, format!("stream error: {err}"));
+                    failed.stream_failed.store(true, Ordering::Release);
+                }
             },
             None,
         )?;
