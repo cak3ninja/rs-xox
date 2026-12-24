@@ -58,14 +58,14 @@ impl Playback {
         }
     }
 
-    pub fn for_render(shared: Arc<Shared>, chain: Arc<Chain>, sample_rate: u32) -> Self {
+    pub fn for_render(shared: Arc<Shared>, chain: Arc<Chain>, sample_rate: u32, seed: u32) -> Self {
         Self {
             playhead: Playhead::with_chain(chain),
             ..Self::new(
                 shared,
                 sample_rate,
                 1,
-                &mut Rand::new(rand::random::<u32>()),
+                &mut Rand::new(seed),
                 Arc::new(AtomicU32::new(0)),
             )
         }

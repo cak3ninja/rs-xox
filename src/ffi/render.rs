@@ -27,7 +27,12 @@ pub extern "C" fn rsxox_render_begin(
             return None;
         }
 
-        Some(RsxoxRender(Render::new(shared, chain, sample_rate)))
+        Some(RsxoxRender(Render::new(
+            shared,
+            chain,
+            sample_rate,
+            rand::random(),
+        )))
     })
     .flatten()
     .map_or(null_mut(), |r| Box::into_raw(Box::new(r)))

@@ -16,11 +16,11 @@ pub struct Render {
 }
 
 impl Render {
-    pub fn new(shared: Shared, chain: Chain, sample_rate: u32) -> Self {
+    pub fn new(shared: Shared, chain: Chain, sample_rate: u32, seed: u32) -> Self {
         debug_assert!(sample_rate > 0);
 
         let bpm = u64::from(shared.bpm.load(Ordering::Relaxed));
-        let playback = Playback::for_render(Arc::new(shared), Arc::new(chain), sample_rate);
+        let playback = Playback::for_render(Arc::new(shared), Arc::new(chain), sample_rate, seed);
 
         let tail_limit = TAIL_LIMIT_SECS * sample_rate as usize;
         let fade = FADE_MS * sample_rate as usize / 1000;
