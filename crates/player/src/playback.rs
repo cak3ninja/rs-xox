@@ -7,14 +7,15 @@ use std::{
 };
 
 use crate::{
-    engine::{
-        chain::{Chain, NO_ROW, Playhead, Step, pack_position},
-        shared::{STEPS, VOICES},
-        *,
-    },
+    STEPS,
+    chain::{Chain, NO_ROW, Playhead, Step, pack_position},
+    shared::Shared,
+};
+use synth::{
     filters::limiter::Limiter,
+    pack::{Pack, TRACKS},
     rand::Rand,
-    voices::{AnyVoice, Knobs, drums::*, metronome::*},
+    voices::{AnyVoice, Knobs, metronome::*},
 };
 
 pub struct Playback {
@@ -102,7 +103,7 @@ impl Playback {
             self.voices.clear();
         }
 
-        let pending: [u8; VOICES] =
+        let pending: [u8; TRACKS] =
             array::from_fn(|track| self.shared.pending[track].swap(0, Ordering::Relaxed));
         self.trigger_tracks(pending);
 
@@ -159,7 +160,7 @@ impl Playback {
     /// of the next bar goes into the next bar's pattern; anything else into this bar's (a hit
     /// from before the bar line, possible only with a latency over half a step, wraps onto
     /// its last steps).
-    fn record(&mut self, pending: [u8; VOICES], bpm: u64, latency: f32) {
+    fn record(&mut self, pending: [u8; TRACKS], bpm: u64, latency: f32) {
         let step_len = (self.sample_rate as u64 * 60 / (bpm * 4)) as f32;
         let left = self.samples_to_next_step as f32 / step_len;
         let late = latency * self.sample_rate / step_len;
@@ -210,7 +211,7 @@ impl Playback {
         let solo = self.shared.solo.load(Ordering::Relaxed);
         let silent = self.skip | mute | if solo != 0 { !solo } else { 0 };
 
-        let v: [u8; VOICES] = std::array::from_fn(|track| {
+        let v: [u8; TRACKS] = std::array::from_fn(|track| {
             if silent & (1 << track) != 0 {
                 0
             } else {
@@ -224,153 +225,19 @@ impl Playback {
         self.trigger_tracks(v);
     }
 
-    fn trigger_tracks(&mut self, tracks: [u8; VOICES]) {
+    fn trigger_tracks(&mut self, tracks: [u8; TRACKS]) {
         for (track, &velocity) in tracks.iter().enumerate() {
             self.trigger(track, velocity);
         }
     }
 
     fn trigger(&mut self, track: usize, velocity: u8) {
-        match track {
-            TRACK_BD => self.trigger_bd(velocity),
-            TRACK_SD => self.trigger_sd(velocity),
-            TRACK_LT => self.trigger_lt(velocity),
-            TRACK_HT => self.trigger_ht(velocity),
-            TRACK_CP => self.trigger_cp(velocity),
-            TRACK_RS => self.trigger_rs(velocity),
-            TRACK_CH => self.trigger_ch(velocity),
-            TRACK_OH => self.trigger_oh(velocity),
-            _ => {}
+        let knobs = self.shared.knobs(track);
+        if let Some(v) =
+            Pack::Classic.voice(track, velocity, knobs, &mut self.rand, self.sample_rate)
+        {
+            self.voices.push(v);
         }
-    }
-
-    fn trigger_bd(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::Kick(Kick::new(
-            velocity,
-            self.shared.knobs(TRACK_BD),
-            self.sample_rate,
-        )));
-    }
-
-    fn trigger_sd(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::Snare(Snare::new(
-            velocity,
-            self.shared.knobs(TRACK_SD),
-            &mut self.rand,
-            self.sample_rate,
-        )));
-    }
-
-    fn trigger_lt(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::Tom(Drum::new_tom_mid(
-            velocity,
-            self.shared.knobs(TRACK_LT),
-            self.sample_rate,
-        )));
-    }
-
-    fn trigger_ht(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::Tom(Drum::new_tom_hi(
-            velocity,
-            self.shared.knobs(TRACK_HT),
-            self.sample_rate,
-        )));
-    }
-
-    fn trigger_cp(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::Clap(Clap::new(
-            velocity,
-            self.shared.knobs(TRACK_CP),
-            &mut self.rand,
-            self.sample_rate,
-        )));
-    }
-
-    fn trigger_rs(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::SnareRimshot(SnareRimshot::new(
-            velocity,
-            self.shared.knobs(TRACK_RS),
-            &mut self.rand,
-            self.sample_rate,
-        )));
-    }
-
-    fn trigger_ch(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::HiHat(HiHat::new(
-            velocity,
-            self.shared.knobs(TRACK_CH),
-            false,
-            &mut self.rand,
-            self.sample_rate,
-        )));
-    }
-
-    fn trigger_oh(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::HiHat(HiHat::new(
-            velocity,
-            self.shared.knobs(TRACK_OH),
-            true,
-            &mut self.rand,
-            self.sample_rate,
-        )));
-    }
-
-    #[allow(dead_code)]
-    fn trigger_cr(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::Crash(Crash::new(
-            velocity,
-            &mut self.rand,
-            self.sample_rate,
-        )));
-    }
-
-    #[allow(dead_code)]
-    fn trigger_rd(&mut self, velocity: u8) {
-        if velocity == 0 {
-            return;
-        }
-
-        self.voices.push(AnyVoice::Ride(Ride::new(
-            velocity,
-            &mut self.rand,
-            self.sample_rate,
-        )));
     }
 
     fn report_voices(&self) {
@@ -384,6 +251,7 @@ impl Playback {
 
 impl Shared {
     fn knobs(&self, track: usize) -> Knobs {
-        Knobs::from(&self.knobs[track])
+        let k = &self.knobs[track];
+        Knobs::new(k[0].get(), k[1].get(), k[2].get())
     }
 }

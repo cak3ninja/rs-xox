@@ -1,0 +1,15 @@
+[package]
+name = "rs-synth"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "rs_synth"
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+synth = { package = "rs-synth-dsp", path = "../synth" }
+player = { package = "rs-synth-player", path = "../player" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+cpal_output = { package = "rs-synth-cpal", path = "../cpal" }

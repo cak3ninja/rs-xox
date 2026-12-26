@@ -1,6 +1,6 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use crate::engine::{chain::Chain, playback::Playback, shared::Shared};
+use crate::{chain::Chain, playback::Playback, shared::Shared};
 
 const TAIL_LIMIT_SECS: usize = 5;
 const FADE_MS: usize = 20;

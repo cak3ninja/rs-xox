@@ -566,7 +566,12 @@ dependencies = [
  "jni-sys 0.3.1",
  "ndk-context",
  "rand",
+ "rs-synth-dsp",
 ]
+
+[[package]]
+name = "rs-synth-dsp"
+version = "0.1.0"
 
 [[package]]
 name = "rustc_version"

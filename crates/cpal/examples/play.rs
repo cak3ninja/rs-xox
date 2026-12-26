@@ -1,18 +1,17 @@
 use std::sync::{Arc, atomic::Ordering};
 
-use rs_synth::{
-    device::init_device,
-    engine::{
-        Engine,
-        chain::{self, Library},
-        shared::{STEPS, Shared, VOICES},
-    },
+use player::{
+    STEPS,
+    chain::{self, Library},
+    shared::Shared,
 };
+use rs_synth_cpal::{device::init_device, engine::Engine};
+use synth::pack::TRACKS;
 
 fn main() -> anyhow::Result<()> {
     println!("Let's dance! 🪩");
 
-    let tracks: [[u8; STEPS]; VOICES] = [
+    let tracks: [[u8; STEPS]; TRACKS] = [
         [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], // kick
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // snare
         [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], // low tom
@@ -22,7 +21,7 @@ fn main() -> anyhow::Result<()> {
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // hat closed
         [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // hat opened
     ];
-    let velocities: [u8; VOICES * STEPS] = std::array::from_fn(|i| tracks[i / STEPS][i % STEPS]);
+    let velocities: [u8; TRACKS * STEPS] = std::array::from_fn(|i| tracks[i / STEPS][i % STEPS]);
 
     let shared = Shared::new();
     let mut library = Library::default();
@@ -33,7 +32,7 @@ fn main() -> anyhow::Result<()> {
 
     let (device, config) = init_device().expect("failed to init device");
     let mut engine = Engine::new(device, config);
-    let _ = engine.play(Arc::new(shared));
+    let _ = engine.play(Arc::new(shared), |err| println!("error: {err}"));
 
     Ok(())
 }

@@ -1,5 +1,4 @@
 use crate::{
-    engine::shared::Knob,
     primitives::Signal,
     voices::{
         drums::{Clap, Crash, Drum, HiHat, Kick, Ride, Snare, SnareRimshot},
@@ -135,11 +134,5 @@ impl Knobs {
 
     pub fn level(v: f32) -> f32 {
         (v / 0.8).powi(2)
-    }
-}
-
-impl From<&[Knob; 3]> for Knobs {
-    fn from(value: &[Knob; 3]) -> Self {
-        Self::new(value[0].get(), value[1].get(), value[2].get())
     }
 }

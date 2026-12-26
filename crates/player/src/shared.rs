@@ -6,19 +6,19 @@ use std::{
     },
 };
 
-use crate::engine::chain::{Exchange, NO_ROW};
+use synth::pack::TRACKS;
 
-pub const VOICES: usize = 8;
-pub const STEPS: usize = 16;
-pub const KNOBS: usize = 3;
+use crate::{
+    KNOBS,
+    chain::{Exchange, NO_ROW},
+};
 
 pub struct Shared {
     pub bpm: AtomicU16,
 
-    pub stream_failed: AtomicBool,
-    pub knobs: [[Knob; KNOBS]; VOICES],
+    pub knobs: [[Knob; KNOBS]; TRACKS],
 
-    pub pending: [AtomicU8; VOICES],
+    pub pending: [AtomicU8; TRACKS],
 
     pub running: AtomicBool,
     pub live: AtomicBool,
@@ -45,7 +45,6 @@ impl Shared {
             bpm: AtomicU16::new(120),
             restart: AtomicBool::new(false),
             start_row: AtomicU32::new(NO_ROW),
-            stream_failed: AtomicBool::new(false),
             knobs: std::array::from_fn(|_| std::array::from_fn(|_| Knob::new(0.5))),
             pending: array::from_fn(|_| AtomicU8::new(0)),
             running: AtomicBool::new(false),

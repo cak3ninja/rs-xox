@@ -15,33 +15,35 @@ use std::{
     },
 };
 
-use crate::engine::shared::{STEPS, VOICES};
+use synth::pack::TRACKS;
+
+use crate::STEPS;
 
 pub const MAX_REPEATS: Repeats = 99;
 
 /// One pattern: a velocity per voice and step (`voice * 16 + step`), and the steps recorded
 /// into it since the UI last asked. Steps are atomics, so one step can change while it plays.
 pub struct Pattern {
-    steps: [AtomicU8; VOICES * STEPS],
-    recorded: [AtomicU16; VOICES],
+    steps: [AtomicU8; TRACKS * STEPS],
+    recorded: [AtomicU16; TRACKS],
 }
 
 impl Pattern {
-    pub fn new(velocities: &[u8; VOICES * STEPS]) -> Self {
+    pub fn new(velocities: &[u8; TRACKS * STEPS]) -> Self {
         Self {
             steps: std::array::from_fn(|i| AtomicU8::new(velocities[i])),
             recorded: std::array::from_fn(|_| AtomicU16::new(0)),
         }
     }
 
-    pub fn set_all(&self, velocities: &[u8; VOICES * STEPS]) {
+    pub fn set_all(&self, velocities: &[u8; TRACKS * STEPS]) {
         for (cell, &v) in self.steps.iter().zip(velocities) {
             cell.store(v, Ordering::Relaxed);
         }
     }
 
     pub fn set(&self, voice: usize, step: usize, velocity: u8) {
-        if voice < VOICES && step < STEPS {
+        if voice < TRACKS && step < STEPS {
             self.steps[voice * STEPS + step].store(velocity, Ordering::Relaxed);
         }
     }
@@ -60,7 +62,7 @@ impl Pattern {
             .map_or(0, |r| r.swap(0, Ordering::Acquire))
     }
 
-    pub fn velocities(&self) -> [u8; VOICES * STEPS] {
+    pub fn velocities(&self) -> [u8; TRACKS * STEPS] {
         std::array::from_fn(|i| self.steps[i].load(Ordering::Relaxed))
     }
 
@@ -110,7 +112,7 @@ pub struct Library {
 impl Library {
     /// Stores or replaces a pattern. Returns true if the chain must be rebuilt (a new id):
     /// a known one is rewritten in place and is heard at once.
-    pub fn set_pattern(&mut self, id: PatternId, velocities: &[u8; VOICES * STEPS]) -> bool {
+    pub fn set_pattern(&mut self, id: PatternId, velocities: &[u8; TRACKS * STEPS]) -> bool {
         match self.patterns.get(&id) {
             Some(p) => {
                 p.set_all(velocities);
@@ -421,8 +423,8 @@ pub fn unpack_position(packed: u64) -> Option<Position> {
 mod tests {
     use super::*;
 
-    fn steps(voice: usize, on: &[usize]) -> [u8; VOICES * STEPS] {
-        let mut v = [0u8; VOICES * STEPS];
+    fn steps(voice: usize, on: &[usize]) -> [u8; TRACKS * STEPS] {
+        let mut v = [0u8; TRACKS * STEPS];
         for &s in on {
             v[voice * STEPS + s] = 100;
         }

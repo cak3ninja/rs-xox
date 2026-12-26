@@ -6,11 +6,8 @@ use std::{
     sync::atomic::Ordering,
 };
 
-use rs_synth::engine::{
-    chain::Library,
-    render::Render,
-    shared::{STEPS, Shared, VOICES},
-};
+use rs_synth_player::{STEPS, chain::Library, render::Render, shared::Shared};
+use synth::pack::TRACKS;
 
 const SR: u32 = 48_000;
 const SEED: u32 = 0x5EED_0001;
@@ -87,7 +84,7 @@ fn render() -> Vec<f32> {
     out
 }
 
-fn pattern(f: impl Fn(usize, usize) -> u8) -> [u8; STEPS * VOICES] {
+fn pattern(f: impl Fn(usize, usize) -> u8) -> [u8; STEPS * TRACKS] {
     std::array::from_fn(|i| {
         let voice = i / STEPS;
         let step = i % STEPS;

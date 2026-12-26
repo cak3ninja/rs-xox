@@ -7,15 +7,13 @@ use std::{
     sync::{Arc, Mutex, atomic::Ordering},
 };
 
-use cpal::traits::StreamTrait;
+use synth::{pack::TRACKS, rand::Rand};
 
-use crate::{
-    device::init_device,
-    engine::{
-        Engine,
-        chain::{self, Library, MAX_REPEATS, NO_ROW, unpack_position},
-        shared::{STEPS, Shared, VOICES},
-    },
+use player::{
+    STEPS,
+    chain::{self, Library, MAX_REPEATS, NO_ROW, unpack_position},
+    output::{Output, OutputError},
+    shared::Shared,
 };
 
 const MAX_ERRORS: usize = 32;
@@ -61,56 +59,25 @@ pub fn push_error(kind: ErrorKind, msg: String) {
     errors.push_back((kind, msg));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+type Out = cpal_output::output::CpalOutput;
+
 pub struct RsxoxEngine {
-    engine: Engine,
-    stream: cpal::Stream,
     shared: Arc<Shared>,
     /// Patterns and rows as the app sent them; the UI thread's side of the chain.
     library: Library,
-    is_playing: bool,
+    output: Out,
+    rand: Rand,
+}
+
+fn publish(shared: &Shared, library: &Library) {
+    chain::publish(&shared.exchange, library.build());
 }
 
 impl RsxoxEngine {
-    fn rebuild_stream(&mut self) -> anyhow::Result<()> {
-        let (device, config) = init_device()?;
-        self.engine = Engine::new(device, config);
-        let (stream, _) = self.engine.build(self.shared.clone())?;
-        self.stream = stream;
-        self.is_playing = false;
-        self.shared.stream_failed.store(false, Ordering::Release);
-        // The new stream starts with an empty chain: send it the current one.
-        self.publish();
-
-        Ok(())
-    }
-
     fn ensure_playing(&mut self) {
-        if self.shared.stream_failed.load(Ordering::Acquire) {
-            if let Err(err) = self.rebuild_stream() {
-                push_error(ErrorKind::Stream, format!("rebuild failed: {err:#}"));
-            }
-        }
-
-        if self.is_playing {
-            return;
-        }
-
-        match self.stream.play() {
-            Ok(()) => self.is_playing = true,
-            Err(err) => {
-                push_error(ErrorKind::Stream, format!("play failed: {err}"));
-
-                match self.rebuild_stream() {
-                    Ok(()) => self.is_playing = self.stream.play().is_ok(),
-                    Err(err) => push_error(ErrorKind::Stream, format!("rebuild failed: {err:#}")),
-                }
-            }
-        }
-    }
-
-    /// Builds the chain from the library and hands it to the audio thread.
-    fn publish(&self) {
-        chain::publish(&self.shared.exchange, self.library.build());
+        let (shared, library) = (&self.shared, &self.library);
+        self.output.resume(&mut || publish(shared, library));
     }
 
     fn start_from(&mut self, row_id: u32) {
@@ -122,8 +89,11 @@ impl RsxoxEngine {
 
     fn pause(&mut self) {
         self.shared.flush.store(true, Ordering::Relaxed);
-        let _ = self.stream.pause();
-        self.is_playing = false;
+        self.output.pause();
+    }
+
+    fn rand(&mut self) -> u32 {
+        self.rand.next_u32()
     }
 }
 
@@ -136,18 +106,13 @@ pub extern "C" fn rsxox_api_version() -> u32 {
 pub extern "C" fn rsxox_engine_new() -> *mut RsxoxEngine {
     install_panic_hook();
 
-    let created = catch_unwind(|| -> anyhow::Result<RsxoxEngine> {
-        let (device, config) = init_device()?;
+    let created = catch_unwind(|| {
         let shared = Arc::new(Shared::new());
-        let mut engine = Engine::new(device, config);
-        let (stream, _) = engine.build(shared.clone())?;
-
-        Ok(RsxoxEngine {
-            engine,
-            stream,
+        Out::new(shared.clone(), report).map(|output| RsxoxEngine {
             shared,
             library: Library::default(),
-            is_playing: false,
+            rand: Rand::new(Out::seed()),
+            output,
         })
     });
 
@@ -255,7 +220,7 @@ pub extern "C" fn rsxox_set_recording(engine: *mut RsxoxEngine, enabled: u8) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_set_solo(engine: *mut RsxoxEngine, voice: u8, enabled: u8) {
-    if usize::from(voice) >= VOICES {
+    if usize::from(voice) >= TRACKS {
         return;
     }
 
@@ -272,7 +237,7 @@ pub extern "C" fn rsxox_set_solo(engine: *mut RsxoxEngine, voice: u8, enabled: u
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_set_mute(engine: *mut RsxoxEngine, voice: u8, enabled: u8) {
-    if usize::from(voice) >= VOICES {
+    if usize::from(voice) >= TRACKS {
         return;
     }
 
@@ -296,14 +261,14 @@ pub extern "C" fn rsxox_set_pattern(
     if velocities.is_null() {
         return;
     }
-    let velocities: [u8; VOICES * STEPS] =
-        unsafe { slice::from_raw_parts(velocities, VOICES * STEPS) }
+    let velocities: [u8; TRACKS * STEPS] =
+        unsafe { slice::from_raw_parts(velocities, TRACKS * STEPS) }
             .try_into()
             .unwrap();
 
     try_with_mut(engine, |e| {
         if e.library.set_pattern(pattern_id, &velocities) {
-            e.publish();
+            publish(&e.shared, &e.library);
         }
     });
 }
@@ -352,7 +317,7 @@ pub extern "C" fn rsxox_set_chain(
 
     try_with_mut(engine, |e| {
         e.library.set_rows(rows);
-        e.publish();
+        publish(&e.shared, &e.library);
     });
 }
 
@@ -427,4 +392,11 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         .map(|s| s.to_string())
         .or_else(|| payload.downcast_ref::<String>().cloned())
         .unwrap_or_else(|| "unknown panic".into())
+}
+
+fn report(err: OutputError) {
+    match err {
+        OutputError::Stream(msg) => push_error(ErrorKind::Stream, msg),
+        OutputError::LowLatencyDenied(msg) => push_error(ErrorKind::LowLatencyDenied, msg),
+    }
 }

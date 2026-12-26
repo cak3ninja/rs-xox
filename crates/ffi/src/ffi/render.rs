@@ -1,9 +1,7 @@
 use std::{ptr::null_mut, slice};
 
-use crate::{
-    engine::render::Render,
-    ffi::{RsxoxEngine, try_with_mut},
-};
+use crate::ffi::{RsxoxEngine, try_with_mut};
+use player::render::Render;
 
 pub struct RsxoxRender(Render);
 
@@ -31,7 +29,7 @@ pub extern "C" fn rsxox_render_begin(
             shared,
             chain,
             sample_rate,
-            rand::random(),
+            e.rand(),
         )))
     })
     .flatten()

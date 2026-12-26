@@ -1,8 +1,3 @@
-pub mod chain;
-mod playback;
-pub mod render;
-pub mod shared;
-
 use std::fmt::Write as _;
 
 use std::sync::atomic::Ordering;
@@ -14,14 +9,13 @@ use std::{
 
 use cpal::traits::StreamTrait;
 use cpal::{Device, StreamConfig, traits::DeviceTrait};
+use player::playback::Playback;
+use player::shared::Shared;
 use rand::random;
 
-use crate::engine::playback::Playback;
-use crate::engine::shared::Shared;
-use crate::ffi::{ErrorKind, push_error};
-use crate::voices::Kind;
+use synth::voices::Kind;
 
-use crate::rand::Rand;
+use synth::rand::Rand;
 
 pub struct Engine {
     device: Device,
@@ -38,9 +32,11 @@ impl Engine {
         }
     }
 
-    pub fn build(&mut self, shared: Arc<Shared>) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
-        let failed = shared.clone();
-
+    pub fn build(
+        &mut self,
+        shared: Arc<Shared>,
+        on_error: impl FnMut(cpal::Error) + Send + 'static,
+    ) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
         let active = Arc::new(AtomicU32::new(0));
         let mut playback = Playback::new(
             shared,
@@ -57,31 +53,30 @@ impl Engine {
                 let latency = ts.playback.duration_since(ts.callback).as_secs_f32();
                 playback.process(data, latency)
             },
-            move |err| match err.kind() {
-                cpal::ErrorKind::RealtimeDenied => {
-                    push_error(ErrorKind::LowLatencyDenied, err.to_string())
-                }
-                cpal::ErrorKind::Xrun => {}
-                _ => {
-                    push_error(ErrorKind::Stream, format!("stream error: {err}"));
-                    failed.stream_failed.store(true, Ordering::Release);
-                }
-            },
+            on_error,
             None,
         )?;
 
         Ok((stream, active))
     }
 
-    pub fn start(&mut self, shared: Arc<Shared>) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
-        let (stream, active) = self.build(shared)?;
+    pub fn start(
+        &mut self,
+        shared: Arc<Shared>,
+        on_error: impl FnMut(cpal::Error) + Send + 'static,
+    ) -> anyhow::Result<(cpal::Stream, Arc<AtomicU32>)> {
+        let (stream, active) = self.build(shared, on_error)?;
         stream.play()?;
 
         Ok((stream, active))
     }
 
-    pub fn play(&mut self, shared: Arc<Shared>) -> anyhow::Result<()> {
-        let (_stream, active) = self.start(shared)?;
+    pub fn play(
+        &mut self,
+        shared: Arc<Shared>,
+        on_error: impl FnMut(cpal::Error) + Send + 'static,
+    ) -> anyhow::Result<()> {
+        let (_stream, active) = self.start(shared, on_error)?;
         Self::render_visual(active);
         std::io::stdin().read_line(&mut String::new())?;
 
@@ -107,26 +102,5 @@ impl Engine {
                 std::thread::sleep(Duration::from_millis(33));
             }
         });
-    }
-}
-
-const NUM_TRACKS: usize = 8;
-pub const TRACK_BD: usize = 0;
-pub const TRACK_SD: usize = 1;
-pub const TRACK_LT: usize = 2;
-pub const TRACK_HT: usize = 3;
-pub const TRACK_CP: usize = 4;
-pub const TRACK_RS: usize = 5;
-pub const TRACK_CH: usize = 6;
-pub const TRACK_OH: usize = 7;
-
-pub struct Beat<const S: usize> {
-    pub bpm: u16,
-    pub patterns: [[u8; S]; NUM_TRACKS],
-}
-
-impl<const S: usize> Beat<S> {
-    pub fn steps_in_bar(&self) -> usize {
-        S
     }
 }
