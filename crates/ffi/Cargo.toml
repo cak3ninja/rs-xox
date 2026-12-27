@@ -13,3 +13,6 @@ player = { package = "rs-synth-player", path = "../player" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 cpal_output = { package = "rs-synth-cpal", path = "../cpal" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web_output = { package = "rs-synth-web", path = "../web" }

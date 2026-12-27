@@ -13,3 +13,6 @@ ios-sim:
 
 android:
 	cargo ndk -t $(ANDROID_ABI) -P $(ANDROID_API) -o target/jniLibs build --release --lib
+
+web:
+	cargo build -p rs-synth --lib --target wasm32-unknown-unknown --profile web

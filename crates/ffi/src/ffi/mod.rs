@@ -1,4 +1,6 @@
 pub mod render;
+#[cfg(target_arch = "wasm32")]
+pub mod web;
 
 use std::{
     collections::VecDeque,
@@ -61,6 +63,9 @@ pub fn push_error(kind: ErrorKind, msg: String) {
 
 #[cfg(not(target_arch = "wasm32"))]
 type Out = cpal_output::output::CpalOutput;
+
+#[cfg(target_arch = "wasm32")]
+type Out = web_output::WebOutput;
 
 pub struct RsxoxEngine {
     shared: Arc<Shared>,

@@ -1,0 +1,8 @@
+[package]
+name = "rs-synth-web"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+synth = { package = "rs-synth-dsp", path = "../synth" }
+player = { package = "rs-synth-player", path = "../player" }

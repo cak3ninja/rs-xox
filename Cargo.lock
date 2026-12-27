@@ -561,17 +561,43 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 name = "rs-synth"
 version = "0.1.0"
 dependencies = [
+ "rs-synth-cpal",
+ "rs-synth-dsp",
+ "rs-synth-player",
+ "rs-synth-web",
+]
+
+[[package]]
+name = "rs-synth-cpal"
+version = "0.1.0"
+dependencies = [
  "anyhow",
  "cpal",
  "jni-sys 0.3.1",
  "ndk-context",
  "rand",
  "rs-synth-dsp",
+ "rs-synth-player",
 ]
 
 [[package]]
 name = "rs-synth-dsp"
 version = "0.1.0"
+
+[[package]]
+name = "rs-synth-player"
+version = "0.1.0"
+dependencies = [
+ "rs-synth-dsp",
+]
+
+[[package]]
+name = "rs-synth-web"
+version = "0.1.0"
+dependencies = [
+ "rs-synth-dsp",
+ "rs-synth-player",
+]
 
 [[package]]
 name = "rustc_version"
