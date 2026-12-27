@@ -9,7 +9,10 @@ use std::{
     sync::{Arc, Mutex, atomic::Ordering},
 };
 
-use synth::{pack::TRACKS, rand::Rand};
+use synth::{
+    pack::{TRACKS, classic::sweep_hz},
+    rand::Rand,
+};
 
 use player::{
     STEPS,
@@ -104,7 +107,7 @@ impl RsxoxEngine {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    8
+    9
 }
 
 #[unsafe(no_mangle)]
@@ -362,6 +365,17 @@ pub extern "C" fn rsxox_take_recorded(engine: *mut RsxoxEngine, pattern_id: u32,
         e.library.take_recorded(pattern_id, usize::from(voice))
     })
     .unwrap_or(0)
+}
+
+/// The note `voice` plays with TONE at `tone` (0..1): the frequency its pitch sweep
+/// settles on, in Hz; 0 for a voice without a pitch (CP, CH, OH) or past the last
+/// track. `engine` is not read yet; it is there so the answer can follow the loaded
+/// pack once packs can be swapped.
+// TODO: test the export: 0 for the noisy voices and an unknown voice, the sweep's end
+// for the pitched ones.
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_tone_hz(_engine: *const RsxoxEngine, voice: u8, tone: f32) -> f32 {
+    sweep_hz(voice as usize, tone).map_or_default(|s| s.1)
 }
 
 fn try_with<T, R>(x: *const T, f: impl FnOnce(&T) -> R) -> Option<R> {

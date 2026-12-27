@@ -1,4 +1,4 @@
-mod classic;
+pub mod classic;
 
 use crate::{
     primitives::SampleRate,
@@ -11,7 +11,7 @@ pub const TRACKS: usize = 8;
 pub mod track {
     pub const BD: usize = 0;
     pub const SD: usize = 1;
-    pub const LT: usize = 2;
+    pub const MT: usize = 2;
     pub const HT: usize = 3;
     pub const CP: usize = 4;
     pub const RS: usize = 5;

@@ -38,14 +38,12 @@ impl Drum {
         )
     }
 
-    pub fn new_kick(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
-        let tone_knob = Knobs::scale(knobs.tone);
-
+    pub fn new_kick(sweep: (Freq, Freq), velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
         Self::new(
             velocity,
             DrumParams {
-                start_freq: 150.0 * tone_knob,
-                end_freq: 45.0 * tone_knob,
+                start_freq: sweep.0,
+                end_freq: sweep.1,
                 tau_pitch: 0.03,
                 tau_amp: 0.25 * Knobs::scale(knobs.shape),
                 gain: 1.0 * Knobs::level(knobs.level),
@@ -55,14 +53,12 @@ impl Drum {
     }
 
     #[allow(dead_code)]
-    pub fn new_tom_low(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
-        let tone_knob = Knobs::scale(knobs.tone);
-
+    pub fn new_tom_low(sweep: (Freq, Freq), velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
         Self::new(
             velocity,
             DrumParams {
-                start_freq: 120.0 * tone_knob,
-                end_freq: 80.0 * tone_knob,
+                start_freq: sweep.0,
+                end_freq: sweep.1,
                 tau_pitch: 0.06,
                 tau_amp: 0.3 * Knobs::scale(knobs.shape),
                 gain: 1.0 * Knobs::level(knobs.level),
@@ -71,14 +67,12 @@ impl Drum {
         )
     }
 
-    pub fn new_tom_mid(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
-        let tone_knob = Knobs::scale(knobs.tone);
-
+    pub fn new_tom_mid(sweep: (Freq, Freq), velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
         Self::new(
             velocity,
             DrumParams {
-                start_freq: 180.0 * tone_knob,
-                end_freq: 120.0 * tone_knob,
+                start_freq: sweep.0,
+                end_freq: sweep.1,
                 tau_pitch: 0.05,
                 tau_amp: 0.25 * Knobs::scale(knobs.shape),
                 gain: 0.65 * Knobs::level(knobs.level),
@@ -87,14 +81,12 @@ impl Drum {
         )
     }
 
-    pub fn new_tom_hi(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
-        let tone_knob = Knobs::scale(knobs.tone);
-
+    pub fn new_tom_hi(sweep: (Freq, Freq), velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
         Self::new(
             velocity,
             DrumParams {
-                start_freq: 260.0 * tone_knob,
-                end_freq: 180.0 * tone_knob,
+                start_freq: sweep.0,
+                end_freq: sweep.1,
                 tau_pitch: 0.04,
                 tau_amp: 0.2 * Knobs::scale(knobs.shape),
                 gain: 0.5 * Knobs::level(knobs.level),
@@ -107,8 +99,8 @@ impl Drum {
 pub struct Kick(Drum);
 
 impl Kick {
-    pub fn new(velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
-        Self(Drum::new_kick(velocity, knobs, sample_rate))
+    pub fn new(sweep: (Freq, Freq), velocity: u8, knobs: Knobs, sample_rate: f32) -> Self {
+        Self(Drum::new_kick(sweep, velocity, knobs, sample_rate))
     }
 }
 
@@ -132,10 +124,8 @@ type SnareSignal = WithGain<Add<SnareToneSignal, SnareRattleSignal>>;
 pub type Snare = SignalVoice<SnareSignal>;
 
 impl Snare {
-    pub fn new(velocity: u8, knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
-        let tone_knob = Knobs::scale(knobs.tone);
-
-        let tone = sine(env_range(185.0 * tone_knob, 150.0 * tone_knob, 0.3, sr), sr)
+    pub fn new(sweep: (Freq, Freq), velocity: u8, knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
+        let tone = sine(env_range(sweep.0, sweep.1, 0.3, sr), sr)
             .mul(env(1.0, 0.04, sr))
             .mul(0.7);
         let rattle = noise(rand)
@@ -156,10 +146,10 @@ type SnareRimshotSignal = Mul<Sat<Hp<Add<SnareRimshotToneSignal, SnareRimshotRat
 pub type SnareRimshot = SignalVoice<SnareRimshotSignal>;
 
 impl SnareRimshot {
-    pub fn new(velocity: u8, knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
+    pub fn new(tone_hz: Freq, velocity: u8, knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
         let tone_knob = Knobs::scale(knobs.tone);
 
-        let tone: SnareRimshotToneSignal = sine(455.0 * tone_knob, sr)
+        let tone: SnareRimshotToneSignal = sine(tone_hz, sr)
             .add(sine(1667.0 * tone_knob, sr))
             .mul(env(1.0, 0.01, sr));
         let rattle = noise(rand).mul(env(1.0, 0.003, sr)).hp(2000.0, sr);
