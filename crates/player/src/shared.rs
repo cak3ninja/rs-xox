@@ -37,6 +37,9 @@ pub struct Shared {
     pub exchange: Mutex<Exchange>,
     /// Packed playhead, 0 while stopped (see chain::pack_position).
     pub position: AtomicU64,
+
+    /// Shuffle in percent, 50..=75 (see swing.rs); 50 plays straight.
+    pub swing: AtomicU8,
 }
 
 impl Shared {
@@ -56,12 +59,14 @@ impl Shared {
             mute: AtomicU16::new(0),
             exchange: Mutex::new(Exchange::default()),
             position: AtomicU64::new(0),
+            swing: AtomicU8::new(50),
         }
     }
 
     pub fn snapshot(&self) -> Self {
         Self {
             bpm: AtomicU16::new(self.bpm.load(Ordering::Relaxed)),
+            swing: AtomicU8::new(self.swing.load(Ordering::Relaxed)),
             knobs: self
                 .knobs
                 .each_ref()

@@ -107,7 +107,7 @@ impl RsxoxEngine {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rsxox_api_version() -> u32 {
-    9
+    10
 }
 
 #[unsafe(no_mangle)]
@@ -167,6 +167,17 @@ pub extern "C" fn rsxox_set_bpm(engine: *mut RsxoxEngine, bpm: u16) {
     }
 
     try_with_mut(engine, |e| e.shared.bpm.store(bpm, Ordering::Relaxed));
+}
+
+/// Sets the shuffle in percent, 50..=75; anything else is ignored. The even 16th of each
+/// pair takes `percent` % of the pair, the odd one the rest. Since API 10.
+#[unsafe(no_mangle)]
+pub extern "C" fn rsxox_set_swing(engine: *mut RsxoxEngine, percent: u8) {
+    if 50 > percent || percent > 75 {
+        return;
+    }
+
+    try_with_mut(engine, |e| e.shared.swing.store(percent, Ordering::Relaxed));
 }
 
 #[unsafe(no_mangle)]

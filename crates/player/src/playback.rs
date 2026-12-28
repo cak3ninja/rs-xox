@@ -10,6 +10,7 @@ use crate::{
     STEPS,
     chain::{Chain, NO_ROW, Playhead, Step, pack_position},
     shared::Shared,
+    swing::{nearest_step, step_samples, step_start},
 };
 use synth::{
     filters::limiter::Limiter,
@@ -143,7 +144,9 @@ impl Playback {
                     Ordering::Relaxed,
                 );
 
-                self.samples_to_next_step = self.sample_rate as u64 * 60 / (bpm * 4);
+                let straight = self.sample_rate as u64 * 60 / (bpm * 4);
+                let swing = self.shared.swing.load(Ordering::Relaxed);
+                self.samples_to_next_step = step_samples(step as usize, straight, swing);
             }
 
             self.samples_to_next_step -= 1;
@@ -165,7 +168,12 @@ impl Playback {
         let left = self.samples_to_next_step as f32 / step_len;
         let late = latency * self.sample_rate / step_len;
         let played = self.playhead.played() as i32;
-        let pos = (played as f32 - left - late).round() as i32;
+
+        // In straight steps: the next step starts at step_start(played), `left` of the swung
+        // step before it is still to go.
+        let s = self.shared.swing.load(Ordering::Relaxed) as f32 / 100.0;
+        let t = step_start(played, s) - left - late;
+        let pos = nearest_step(t, s);
         let q = pos.rem_euclid(STEPS as i32) as usize;
 
         for (track, &velocity) in pending.iter().enumerate() {
