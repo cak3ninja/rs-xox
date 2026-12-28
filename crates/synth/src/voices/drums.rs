@@ -146,11 +146,16 @@ type SnareRimshotSignal = Mul<Sat<Hp<Add<SnareRimshotToneSignal, SnareRimshotRat
 pub type SnareRimshot = SignalVoice<SnareRimshotSignal>;
 
 impl SnareRimshot {
-    pub fn new(tone_hz: Freq, velocity: u8, knobs: Knobs, rand: &mut Rand, sr: f32) -> Self {
-        let tone_knob = Knobs::scale(knobs.tone);
-
-        let tone: SnareRimshotToneSignal = sine(tone_hz, sr)
-            .add(sine(1667.0 * tone_knob, sr))
+    /// `partials`: the lower and the upper one, in Hz, TONE already applied.
+    pub fn new(
+        partials: (Freq, Freq),
+        velocity: u8,
+        knobs: Knobs,
+        rand: &mut Rand,
+        sr: f32,
+    ) -> Self {
+        let tone: SnareRimshotToneSignal = sine(partials.0, sr)
+            .add(sine(partials.1, sr))
             .mul(env(1.0, 0.01, sr));
         let rattle = noise(rand).mul(env(1.0, 0.003, sr)).hp(2000.0, sr);
 

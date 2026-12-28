@@ -5,19 +5,71 @@ use crate::{
     voices::{AnyVoice, Knobs, drums::*},
 };
 
-/// Where each voice's pitch sweep starts and settles, in Hz, with TONE at its middle.
-/// The second value is what the ear hears as the drum's note; RS has no sweep and
-/// keeps its lower partial in both.
-mod sweeps {
+/// Semitones in an octave.
+const SEMITONES_PER_OCTAVE: f32 = 12.0;
+
+/// The pitch of each voice that has one: where its sweep starts and settles, in Hz, with TONE
+/// at its middle, and how many semitones TONE takes it either way. The settling frequency is
+/// what the ear hears as the drum's note. RS has no sweep: it keeps its lower partial in both.
+mod pitches {
     use crate::primitives::Freq;
 
-    pub const BD: (Freq, Freq) = (150.0, 45.0);
-    pub const SD: (Freq, Freq) = (185.0, 150.0);
+    pub struct Pitch {
+        pub sweep: (Freq, Freq),
+        /// Tone range in semitones
+        pub range: f32,
+    }
+
+    // Below 30 Hz a phone plays nothing, so the kick goes down a fifth and up as far.
+    pub const BD: Pitch = Pitch {
+        sweep: (150.0, 45.0),
+        range: 7.0,
+    };
+    pub const SD: Pitch = Pitch {
+        sweep: (185.0, 150.0),
+        range: 5.0,
+    };
+    // The toms settle 7 semitones apart: 3 either way keeps the low one under the high one.
     #[allow(dead_code)]
-    pub const LT: (Freq, Freq) = (120.0, 80.0);
-    pub const MT: (Freq, Freq) = (180.0, 120.0);
-    pub const HT: (Freq, Freq) = (260.0, 180.0);
-    pub const RS: (Freq, Freq) = (455.0, 455.0);
+    pub const LT: Pitch = Pitch {
+        sweep: (120.0, 80.0),
+        range: 3.0,
+    };
+    pub const MT: Pitch = Pitch {
+        sweep: (180.0, 120.0),
+        range: 3.0,
+    };
+    pub const HT: Pitch = Pitch {
+        sweep: (260.0, 180.0),
+        range: 3.0,
+    };
+    pub const RS: Pitch = Pitch {
+        sweep: (455.0, 455.0),
+        range: 5.0,
+    };
+
+    /// The rimshot's upper partial, in Hz with TONE at its middle; it moves with the lower one.
+    pub const RS_UPPER: Freq = 1667.0;
+}
+
+/// How much TONE at `tone` (0..1) scales the frequencies of the voice on `track`: 1 at the
+/// middle, the voice's semitones down at 0 and up at 1. None for a voice without a pitch.
+fn tone_scale(track: usize, tone: f32) -> Option<f32> {
+    pitch(track).map(|p| {
+        let from_middle = 2.0 * tone.clamp(0.0, 1.0) - 1.0; // -1 at the left end, 0 in the middle, +1 at the right end
+        2f32.powf(p.range * from_middle / SEMITONES_PER_OCTAVE)
+    })
+}
+
+fn pitch(track: usize) -> Option<&'static pitches::Pitch> {
+    Some(match track {
+        track::BD => &pitches::BD,
+        track::SD => &pitches::SD,
+        track::MT => &pitches::MT,
+        track::HT => &pitches::HT,
+        track::RS => &pitches::RS,
+        _ => return None,
+    })
 }
 
 /// The pitch sweep of the voice on `track` with the TONE knob at `tone` (0..1), in Hz: where it
@@ -26,15 +78,8 @@ mod sweeps {
 // TODO: test it: every pitched voice gives its middle sweep at TONE 0.5, the pitch
 // rises with TONE, the noisy voices give None, and the rendered tail sits at `.1`.
 pub fn sweep_hz(track: usize, tone: f32) -> Option<(Freq, Freq)> {
-    let sweep = match track {
-        track::BD => sweeps::BD,
-        track::SD => sweeps::SD,
-        track::MT => sweeps::MT,
-        track::HT => sweeps::HT,
-        track::RS => sweeps::RS,
-        _ => return None,
-    };
-    let scale = Knobs::scale(tone);
+    let sweep = pitch(track)?.sweep;
+    let scale = tone_scale(track, tone)?;
     Some((sweep.0 * scale, sweep.1 * scale))
 }
 
@@ -83,8 +128,9 @@ fn trigger_cp(velocity: u8, rand: &mut Rand, knobs: Knobs, sr: SampleRate) -> An
 }
 
 fn trigger_rs(velocity: u8, rand: &mut Rand, knobs: Knobs, sr: SampleRate) -> AnyVoice {
-    let tone_hz = sweep_hz(track::RS, knobs.tone).unwrap_or_default().1;
-    AnyVoice::SnareRimshot(SnareRimshot::new(tone_hz, velocity, knobs, rand, sr))
+    let lower = sweep_hz(track::RS, knobs.tone).unwrap_or_default().1;
+    let upper = pitches::RS_UPPER * tone_scale(track::RS, knobs.tone).unwrap_or(1.0);
+    AnyVoice::SnareRimshot(SnareRimshot::new((lower, upper), velocity, knobs, rand, sr))
 }
 
 fn trigger_ch(velocity: u8, rand: &mut Rand, knobs: Knobs, sr: SampleRate) -> AnyVoice {
@@ -103,4 +149,28 @@ fn trigger_cr(velocity: u8, rand: &mut Rand, sr: SampleRate) -> AnyVoice {
 #[allow(dead_code)]
 fn trigger_rd(velocity: u8, rand: &mut Rand, sr: SampleRate) -> AnyVoice {
     AnyVoice::Ride(Ride::new(velocity, rand, sr))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_low_tom_stays_under_the_high_one() {
+        let low_at_top = sweep_hz(track::MT, 1.0).unwrap().1;
+        let high_at_bottom = sweep_hz(track::HT, 0.0).unwrap().1;
+        assert!(
+            low_at_top < high_at_bottom,
+            "{low_at_top} >= {high_at_bottom}"
+        );
+    }
+
+    #[test]
+    fn tone_takes_a_voice_its_semitones_either_way() {
+        let semitones = |hz: f32, middle: f32| 12.0 * (hz / middle).log2();
+        let middle = sweep_hz(track::BD, 0.5).unwrap().1;
+        assert!((middle - 45.0).abs() < 1e-3);
+        assert!((semitones(sweep_hz(track::BD, 1.0).unwrap().1, middle) - 7.0).abs() < 1e-3);
+        assert!((semitones(sweep_hz(track::BD, 0.0).unwrap().1, middle) + 7.0).abs() < 1e-3);
+    }
 }
