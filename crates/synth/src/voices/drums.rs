@@ -2,6 +2,7 @@ use std::ops::{Deref, DerefMut};
 
 use crate::{
     filters::{
+        biquad::Bp,
         envelope::ExpDecay,
         hp::{Hp, HpStages},
         lp::Lp,
@@ -119,7 +120,7 @@ impl DerefMut for Kick {
 }
 
 type SnareToneSignal = Mul<Mul<Sine<ExpDecay>, ExpDecay>, f32>;
-type SnareRattleSignal = Mul<Mul<Hp<WhiteNoiseGen>, ExpDecay>, f32>;
+type SnareRattleSignal = Mul<Mul<Bp<WhiteNoiseGen>, ExpDecay>, f32>;
 type SnareSignal = WithGain<Add<SnareToneSignal, SnareRattleSignal>>;
 pub type Snare = SignalVoice<SnareSignal>;
 
@@ -129,7 +130,7 @@ impl Snare {
             .mul(env(1.0, 0.04, sr))
             .mul(0.7);
         let rattle = noise(rand)
-            .hp(1000.0, sr)
+            .bp(2200.0, 1.0, sr)
             .mul(env(1.0, 0.08, sr))
             .mul(0.4 * Knobs::scale(knobs.shape));
 

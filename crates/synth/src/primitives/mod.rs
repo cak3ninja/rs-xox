@@ -1,5 +1,6 @@
 use crate::{
     filters::{
+        biquad::Bp,
         envelope::ExpDecay,
         hp::{Hp, HpStages},
         lp::Lp,
@@ -84,6 +85,11 @@ pub trait SignalExt: Signal + Sized {
 
     fn lp(self, fc: f32, sr: f32) -> Lp<Self> {
         Lp::new(self, fc, sr)
+    }
+
+    /// Through a band-pass at `fc` Hz with quality `q` (see [`Biquad::new`](crate::filters::biquad::Biquad::new)).
+    fn bp(self, fc: Freq, q: f32, sr: SampleRate) -> Bp<Self> {
+        Bp::new(self, fc, q, sr)
     }
 
     fn hp_stages<const N: usize>(self, fc: f32, sr: f32) -> HpStages<Self, N> {
